@@ -40,13 +40,50 @@ ShellRoot {
     // Shared state across desktop widgets & collapsible drawer
     property string wsLabel: "1"
     property int minCount: 0
-    property int batPct: 0
-    property bool batCharging: false
-    property int cpuPct: 0
-    property string memUsed: "0.0G"
+    property var allStripKeys: ["BAT", "CPU", "MEM", "TEMP", "DISK", "NET", "VOL", "BRT", "PWR"]
+    property var stripPins: ["BAT", "CPU", "MEM"]
+    property var sysMetrics: ({"BAT": "0%", "CPU": "0%", "MEM": "0.0G", "TEMP": "--C", "DISK": "0%", "NET": "OFF", "VOL": "0%", "BRT": "0%", "PWR": "BAL"})
     property bool mediaActive: false
     property string mediaStatus: ""
     property string mediaText: ""
+
+    function isPinned(key) {
+        return stripPins.indexOf(key) !== -1;
+    }
+
+    function togglePin(key) {
+        let next = [];
+        const has = isPinned(key);
+        for (let i = 0; i < allStripKeys.length; i++) {
+            const k = allStripKeys[i];
+            if (k === key) {
+                if (!has) next.push(k);
+            } else if (isPinned(k)) {
+                next.push(k);
+            }
+        }
+        stripPins = next;
+        savePinsProc.command = ["python3", "-c", "import json, os, sys; open(os.path.expanduser('~/.config/quickshell/strip_config.json'), 'w').write(sys.argv[1])", JSON.stringify(next)];
+        savePinsProc.running = true;
+    }
+
+    Process {
+        id: loadPinsProc
+        command: ["cat", Quickshell.env("HOME") + "/.config/quickshell/strip_config.json"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const arr = JSON.parse(this.text.trim());
+                    if (Array.isArray(arr)) shellRoot.stripPins = arr;
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
+        id: savePinsProc
+    }
 
     property bool drawerOpen: false
     property bool wifiOn: false
@@ -106,10 +143,7 @@ ShellRoot {
                     const d = JSON.parse(this.text.trim());
                     shellRoot.wsLabel = d.ws || "1";
                     shellRoot.minCount = d.min || 0;
-                    shellRoot.batPct = d.bat || 0;
-                    shellRoot.batCharging = !!d.chg;
-                    shellRoot.cpuPct = d.cpu || 0;
-                    shellRoot.memUsed = d.mem || "0.0G";
+                    if (d.metrics) shellRoot.sysMetrics = d.metrics;
                     shellRoot.mediaActive = !!d.media_active;
                     shellRoot.mediaStatus = d.media_status || "";
                     shellRoot.mediaText = d.media_text || "";
@@ -477,8 +511,8 @@ ShellRoot {
             left: 56
         }
 
-        implicitWidth: 360
-        implicitHeight: shellRoot.mediaActive ? 78 : 36
+        implicitWidth: Math.max(360, sysStripRow.implicitWidth + 28)
+        implicitHeight: (shellRoot.mediaActive ? 42 : 0) + (shellRoot.stripPins.length > 0 ? 36 : 0)
         color: "transparent"
 
         WlrLayershell.layer: WlrLayer.Bottom
@@ -533,41 +567,50 @@ ShellRoot {
                 }
             }
 
-            // Micro System Strip (BAT // CPU // MEM)
+            // Customizable Micro System Strip (right-click to edit pins)
             Rectangle {
-                width: parent.width
+                visible: shellRoot.stripPins.length > 0
+                width: Math.max(220, sysStripRow.implicitWidth + 28)
                 height: 36
                 color: "#d90d0d0d"
                 border.color: shellRoot.themeAccent
                 border.width: 1
 
                 Row {
+                    id: sysStripRow
                     anchors.centerIn: parent
-                    spacing: 14
+                    spacing: 10
 
-                    Text {
-                        text: "BAT " + shellRoot.batPct + "%" + (shellRoot.batCharging ? "+" : "")
-                        color: shellRoot.batPct <= 20 && !shellRoot.batCharging ? "#f0f0f0" : "#cccccc"
-                        font.family: "Hack"
-                        font.pixelSize: 11
-                        font.bold: true
-                        font.letterSpacing: 1.0
+                    Repeater {
+                        model: shellRoot.stripPins
+                        Row {
+                            spacing: 10
+                            Text {
+                                visible: index > 0
+                                text: "//"
+                                color: "#4a4a4a"
+                                font.family: "Hack"
+                                font.pixelSize: 11
+                            }
+                            Text {
+                                text: modelData + " " + (shellRoot.sysMetrics[modelData] !== undefined ? shellRoot.sysMetrics[modelData] : "--")
+                                color: index === 0 ? "#f0f0f0" : "#cccccc"
+                                font.family: "Hack"
+                                font.pixelSize: 11
+                                font.bold: index === 0
+                                font.letterSpacing: 0.8
+                            }
+                        }
                     }
-                    Text { text: "//"; color: "#4a4a4a"; font.family: "Hack"; font.pixelSize: 11 }
-                    Text {
-                        text: "CPU " + shellRoot.cpuPct + "%"
-                        color: "#cccccc"
-                        font.family: "Hack"
-                        font.pixelSize: 11
-                        font.letterSpacing: 1.0
-                    }
-                    Text { text: "//"; color: "#4a4a4a"; font.family: "Hack"; font.pixelSize: 11 }
-                    Text {
-                        text: "MEM " + shellRoot.memUsed
-                        color: "#cccccc"
-                        font.family: "Hack"
-                        font.pixelSize: 11
-                        font.letterSpacing: 1.0
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        shellRoot.drawerOpen = true;
+                        ctrlProc.running = true;
                     }
                 }
             }
@@ -588,7 +631,7 @@ ShellRoot {
         }
 
         implicitWidth: 320
-        implicitHeight: 386
+        implicitHeight: 458
         color: "transparent"
         visible: shellRoot.drawerOpen
 
@@ -940,6 +983,54 @@ ShellRoot {
                         color: "#1a1a1a"; border.color: "#4a4a4a"; border.width: 1
                         Text { anchors.centerIn: parent; text: "WALLPAPER"; color: "#f0f0f0"; font.family: "Hack"; font.pixelSize: 9; font.bold: true }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { shellRoot.drawerOpen = false; shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-wall-picker"], false); } }
+                    }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: "#333333" }
+
+                // Customizable System Strip Pins
+                Column {
+                    width: parent.width
+                    spacing: 6
+
+                    Text {
+                        text: "STRIP // PINS"
+                        color: "#9e9e9e"
+                        font.family: "Hack"
+                        font.pixelSize: 10
+                        font.letterSpacing: 1.2
+                    }
+
+                    Flow {
+                        width: parent.width
+                        spacing: 6
+
+                        Repeater {
+                            model: shellRoot.allStripKeys
+                            Rectangle {
+                                property bool active: shellRoot.stripPins.indexOf(modelData) !== -1
+                                width: 53
+                                height: 22
+                                color: active ? shellRoot.themeAccent : "#141414"
+                                border.color: active ? shellRoot.themeAccent : "#3a3a3a"
+                                border.width: 1
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData
+                                    color: parent.active ? shellRoot.themeAccentFg : "#888888"
+                                    font.family: "Hack"
+                                    font.pixelSize: 9
+                                    font.bold: parent.active
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: shellRoot.togglePin(modelData)
+                                }
+                            }
+                        }
                     }
                 }
 
