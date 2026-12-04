@@ -3,7 +3,7 @@ import json
 import os
 import subprocess
 
-STATE_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "niri-prev-ws")
+STATE_DIR = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
 
 
 def niri_json(*args):
@@ -23,30 +23,53 @@ def osd(label: str, val: str):
     )
 
 
-def main():
-    cur = None
-    for ws in niri_json("workspaces"):
+def get_focused_ws(workspaces):
+    for ws in workspaces:
         if ws.get("is_focused"):
-            cur = ws
-            break
+            return ws
+    return None
+
+
+def main():
+    workspaces = niri_json("workspaces")
+    windows = niri_json("windows")
+    cur = get_focused_ws(workspaces)
     if not cur:
         return
 
+    cur_id = cur["id"]
     cur_ref = cur.get("name") or str(cur.get("idx"))
-    if cur_ref == "desktop":
-        prev = "1"
-        if os.path.exists(STATE_FILE):
-            with open(STATE_FILE, "r", encoding="utf-8") as f:
-                saved = f.read().strip()
-                if saved and saved != "desktop":
-                    prev = saved
-        niri_action("focus-workspace", prev)
-        osd("DESKTOP", "WINDOWS BACK")
+    if cur_ref == "minimized":
+        niri_action("focus-workspace", "1")
+        osd("WORKSPACE", "1")
+        return
+
+    state_file = os.path.join(STATE_DIR, f"niri-autohide-{cur_id}.json")
+    cur_wins = [w for w in windows if w.get("workspace_id") == cur_id]
+
+    if cur_wins:
+        ids = [w["id"] for w in cur_wins]
+        with open(state_file, "w", encoding="utf-8") as f:
+            json.dump(ids, f)
+        for wid in ids:
+            niri_action("move-window-to-workspace", "--window-id", str(wid), "--focus", "false", "minimized")
+        osd("DESKTOP", f"MINIMIZED ({len(ids)})")
+    elif os.path.exists(state_file):
+        with open(state_file, "r", encoding="utf-8") as f:
+            saved_ids = json.load(f)
+        existing_ids = {w["id"] for w in windows}
+        to_restore = [wid for wid in saved_ids if wid in existing_ids]
+        for wid in to_restore:
+            niri_action("move-window-to-workspace", "--window-id", str(wid), "--focus", "false", cur_ref)
+        if to_restore:
+            niri_action("focus-window", "--id", str(to_restore[-1]))
+        try:
+            os.remove(state_file)
+        except OSError:
+            pass
+        osd("DESKTOP", f"RESTORED ({len(to_restore)})")
     else:
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
-            f.write(cur_ref)
-        niri_action("focus-workspace", "desktop")
-        osd("DESKTOP", "HIDDEN")
+        osd("DESKTOP", "EMPTY")
 
 
 if __name__ == "__main__":

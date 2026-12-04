@@ -59,8 +59,12 @@ hotkey-overlay {
 spawn-at-startup "swaybg" "-m" "fill" "-i" "/home/caesar/Pictures/wallpapers/dither.png"
 spawn-at-startup "quickshell"
 
-// Dedicated workspaces for show-desktop & minimize
-workspace "desktop"
+// Workspaces (keep "minimized" last so workspace 1 stays primary)
+workspace "1"
+workspace "2"
+workspace "3"
+workspace "4"
+workspace "5"
 workspace "minimized"
 
 window-rule {
