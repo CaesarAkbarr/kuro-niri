@@ -79,19 +79,28 @@ workspace "4"
 workspace "5"
 workspace "minimized"
 
-// Global frosted-glass theme (0px corners, native blur, focused/unfocused opacity)
+// Native Niri 26.04 frosted-glass blur settings
+blur {
+    passes 3
+    offset 3.0
+    noise 0.02
+}
+
+// Global frosted-glass theme (0px corners, no solid border fill behind glass, focused/unfocused opacity)
 window-rule {
     geometry-corner-radius 0
     clip-to-geometry true
-    opacity 0.94
+    draw-border-with-background false
+    opacity 0.88
     background-effect {
         blur true
+        xray false
     }
 }
 
 window-rule {
     match is-focused=false
-    opacity 0.88
+    opacity 0.80
 }
 
 // Foot already handles its own alpha=0.92 in foot.ini (avoid double-dimming when focused)
@@ -100,13 +109,14 @@ window-rule {
     opacity 1.0
     background-effect {
         blur true
+        xray false
     }
 }
 
 window-rule {
     match app-id=r#"^foot$"#
     match is-focused=false
-    opacity 0.94
+    opacity 0.90
 }
 
 // Keep browsers, video players, games, and 3D/creative apps 100% opaque & crisp
