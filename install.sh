@@ -3,11 +3,12 @@ set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-mkdir -p ~/.config/niri ~/.config/quickshell ~/.config/foot ~/.local/bin ~/Pictures/wallpapers ~/Pictures/Screenshots
+mkdir -p ~/.config/niri ~/.config/quickshell ~/.config/foot ~/.config/fuzzel ~/.local/bin ~/Pictures/wallpapers ~/Pictures/Screenshots
 
 cp -a "$SRC_DIR/.config/niri/config.kdl" ~/.config/niri/
 cp -a "$SRC_DIR/.config/quickshell/." ~/.config/quickshell/
-cp -a "$SRC_DIR/.config/foot/foot.ini" ~/.config/foot/
+cp -a "$SRC_DIR/.config/foot/foot.ini" ~/.config/foot ~/.config/fuzzel/
+cp -a "$SRC_DIR/.config/fuzzel/fuzzel.ini" ~/.config/fuzzel/
 cp -a "$SRC_DIR/.local/bin/." ~/.local/bin/
 cp -a "$SRC_DIR/Pictures/wallpapers/dither.png" ~/Pictures/wallpapers/
 

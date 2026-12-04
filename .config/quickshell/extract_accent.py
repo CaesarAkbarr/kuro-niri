@@ -104,6 +104,44 @@ def update_niri_border(accent_hex):
             f.write(new_src)
 
 
+FUZZEL_CFG = os.path.expanduser("~/.config/fuzzel/fuzzel.ini")
+FOOT_CFG = os.path.expanduser("~/.config/foot/foot.ini")
+
+
+def update_fuzzel(accent_hex, fg_hex):
+    if not os.path.exists(FUZZEL_CFG):
+        return
+    a = accent_hex.lstrip("#").lower()
+    fg = fg_hex.lstrip("#").lower()
+    with open(FUZZEL_CFG, "r", encoding="utf-8") as f:
+        s = f.read()
+    for key, val in [
+        ("prompt", f"{a}ff"),
+        ("match", f"{a}ff"),
+        ("selection", f"{a}ff"),
+        ("selection-text", f"{fg}ff"),
+        ("selection-match", f"{fg}ff"),
+        ("border", f"{a}ff"),
+    ]:
+        s = re.sub(rf"^({key}=)[0-9a-fA-F]{{8}}$", rf"\g<1>{val}", s, flags=re.M)
+    with open(FUZZEL_CFG, "w", encoding="utf-8") as f:
+        f.write(s)
+
+
+def update_foot(accent_hex, fg_hex):
+    if not os.path.exists(FOOT_CFG):
+        return
+    a = accent_hex.lstrip("#").lower()
+    fg = fg_hex.lstrip("#").lower()
+    with open(FOOT_CFG, "r", encoding="utf-8") as f:
+        s = f.read()
+    s = re.sub(r"^(color=)[0-9a-fA-F]{6}\s+[0-9a-fA-F]{6}$", rf"\g<1>{fg} {a}", s, flags=re.M)
+    s = re.sub(r"^(selection-foreground=)[0-9a-fA-F]{6}$", rf"\g<1>{fg}", s, flags=re.M)
+    s = re.sub(r"^(selection-background=)[0-9a-fA-F]{6}$", rf"\g<1>{a}", s, flags=re.M)
+    with open(FOOT_CFG, "w", encoding="utf-8") as f:
+        f.write(s)
+
+
 def main():
     if len(sys.argv) < 2 or not os.path.exists(sys.argv[1]):
         print("Usage: extract_accent.py <image-path>", file=sys.stderr)
@@ -114,6 +152,8 @@ def main():
         json.dump(theme, f, indent=2)
 
     update_niri_border(theme["accent"])
+    update_fuzzel(theme["accent"], theme["accent_fg"])
+    update_foot(theme["accent"], theme["accent_fg"])
     subprocess.run(["quickshell", "ipc", "call", "theme", "reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(theme["accent"])
 
