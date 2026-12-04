@@ -119,9 +119,9 @@ window-rule {
     opacity 0.92
 }
 
-// Keep browsers, video players, games, and 3D/creative apps 100% opaque & crisp
+// Keep video players and 3D/color-sensitive creative apps 100% opaque & crisp
 window-rule {
-    match app-id=r#"^(thorium-browser|Thorium-browser|vlc|mpv|steam|steam_app_.*|ai\.artcraft\..*|ai\.storyteller\..*|io\.tangencylabs\..*)$"#
+    match app-id=r#"^(vlc|mpv|ai\.artcraft\..*|io\.tangencylabs\..*)$"#
     opacity 1.0
     background-effect {
         blur false
