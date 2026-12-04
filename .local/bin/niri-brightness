@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+DEV="amdgpu_bl1"
+DIR="/sys/class/backlight/$DEV"
+[[ -d "$DIR" ]] || exit 1
+
+CUR=$(cat "$DIR/brightness")
+MAX=$(cat "$DIR/max_brightness")
+STEP=$(( MAX / 20 ))
+(( STEP < 1 )) && STEP=1
+
+case "${1:-}" in
+    up)   NEXT=$(( CUR + STEP )); (( NEXT > MAX )) && NEXT=$MAX ;;
+    down) NEXT=$(( CUR - STEP )); (( NEXT < 1 )) && NEXT=1 ;;
+    *)    exit 1 ;;
+esac
+
+SID=$(loginctl show-user "$USER" -p Display --value 2>/dev/null || true)
+if [[ -z "$SID" ]]; then
+    SID=$(loginctl list-sessions --no-legend | awk -v u="$USER" '$3==u && $4=="seat0" {s=$1} END {print s}')
+fi
+[[ -n "$SID" ]] || exit 1
+
+OBJ=$(busctl call org.freedesktop.login1 /org/freedesktop/login1 \
+    org.freedesktop.login1.Manager GetSession s "$SID" | awk '{print $2}' | tr -d '"')
+
+busctl call org.freedesktop.login1 "$OBJ" \
+    org.freedesktop.login1.Session SetBrightness ssu backlight "$DEV" "$NEXT"

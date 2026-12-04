@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+send_osd() {
+    local label="$1"
+    local value="$2"
+    local pct="${3:-none}"
+    quickshell ipc call osd notify "$label" "$value" "$pct" >/dev/null 2>&1 || true
+}
+
+vol_info() {
+    local out pct muted
+    out=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null || echo "Volume: 0.00")
+    pct=$(awk '{printf "%d", $2 * 100 + 0.5}' <<< "$out")
+    if grep -q 'MUTED' <<< "$out"; then
+        send_osd "VOL" "MUTED" 0
+    else
+        send_osd "VOL" "${pct}%" "$pct"
+    fi
+}
+
+bright_info() {
+    local dir="/sys/class/backlight/amdgpu_bl1"
+    if [[ -d "$dir" ]]; then
+        local cur max pct
+        cur=$(cat "$dir/brightness")
+        max=$(cat "$dir/max_brightness")
+        pct=$(( (cur * 100 + max / 2) / max ))
+        send_osd "BRT" "${pct}%" "$pct"
+    fi
+}
+
+case "${1:-}" in
+    vol-up)
+        wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 0.05+
+        vol_info
+        ;;
+    vol-down)
+        wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05-
+        vol_info
+        ;;
+    vol-mute)
+        wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+        vol_info
+        ;;
+    mic-mute)
+        wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle
+        out=$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null || true)
+        if grep -q 'MUTED' <<< "$out"; then
+            send_osd "MIC" "MUTED" none
+        else
+            send_osd "MIC" "LIVE" none
+        fi
+        ;;
+    bright-up)
+        ~/.local/bin/niri-brightness up
+        bright_info
+        ;;
+    bright-down)
+        ~/.local/bin/niri-brightness down
+        bright_info
+        ;;
+    capslock)
+        sleep 0.06
+        state=0
+        for f in /sys/class/leds/*::capslock/brightness; do
+            [[ -f "$f" ]] || continue
+            if [[ "$(cat "$f" 2>/dev/null || echo 0)" == "1" ]]; then
+                state=1
+                break
+            fi
+        done
+        if [[ "$state" == "1" ]]; then
+            send_osd "CAPS" "ON" none
+        else
+            send_osd "CAPS" "OFF" none
+        fi
+        ;;
+    media-play)
+        playerctl play-pause 2>/dev/null || true
+        sleep 0.05
+        st=$(playerctl status 2>/dev/null || echo "NO PLAYER")
+        title=$(playerctl metadata --format '{{title}}' 2>/dev/null | cut -c1-24 || true)
+        send_osd "MEDIA" "${st^^}${title:+ // $title}" none
+        ;;
+    media-stop)
+        playerctl stop 2>/dev/null || true
+        send_osd "MEDIA" "STOPPED" none
+        ;;
+    media-prev)
+        playerctl previous 2>/dev/null || true
+        sleep 0.08
+        title=$(playerctl metadata --format '{{title}}' 2>/dev/null | cut -c1-24 || true)
+        send_osd "PREV" "${title:-TRACK}" none
+        ;;
+    media-next)
+        playerctl next 2>/dev/null || true
+        sleep 0.08
+        title=$(playerctl metadata --format '{{title}}' 2>/dev/null | cut -c1-24 || true)
+        send_osd "NEXT" "${title:-TRACK}" none
+        ;;
+    msg)
+        send_osd "${2:-INFO}" "${3:-}" "${4:--1}"
+        ;;
+    *)
+        echo "Usage: niri-osd <vol-up|vol-down|vol-mute|mic-mute|bright-up|bright-down|capslock|media-play|media-stop|media-prev|media-next|msg>" >&2
+        exit 1
+        ;;
+esac

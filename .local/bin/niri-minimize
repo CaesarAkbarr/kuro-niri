@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import sys
+
+
+def niri_json(*args):
+    out = subprocess.check_output(["niri", "msg", "--json", *args], text=True)
+    return json.loads(out)
+
+
+def niri_action(*args):
+    subprocess.run(["niri", "msg", "action", *args], check=False)
+
+
+def osd(label: str, val: str):
+    subprocess.Popen(
+        [os.path.expanduser("~/.local/bin/niri-osd"), "msg", label, val, "none"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def get_focused_ws():
+    for ws in niri_json("workspaces"):
+        if ws.get("is_focused"):
+            return ws
+    return None
+
+
+def get_ws_by_name(name: str):
+    for ws in niri_json("workspaces"):
+        if ws.get("name") == name:
+            return ws
+    return None
+
+
+def hide_focused():
+    win = niri_json("focused-window")
+    if not win:
+        osd("MINIMIZE", "NO WINDOW")
+        return
+    min_ws = get_ws_by_name("minimized")
+    if min_ws and win.get("workspace_id") == min_ws.get("id"):
+        return
+    title = (win.get("app_id") or win.get("title") or "WINDOW")[:24].upper()
+    niri_action("move-window-to-workspace", "--focus", "false", "minimized")
+    osd("MINIMIZED", title)
+
+
+def restore_window():
+    cur_ws = get_focused_ws()
+    min_ws = get_ws_by_name("minimized")
+    if not cur_ws or not min_ws:
+        osd("MINIMIZED", "EMPTY")
+        return
+
+    cur_ref = cur_ws.get("name") or str(cur_ws.get("idx"))
+    if cur_ref == "minimized":
+        cur_ref = "1"
+
+    wins = [w for w in niri_json("windows") if w.get("workspace_id") == min_ws["id"]]
+    if not wins:
+        osd("MINIMIZED", "EMPTY")
+        return
+
+    if len(wins) == 1:
+        chosen = wins[0]
+    else:
+        lines = []
+        for i, w in enumerate(wins):
+            app = w.get("app_id") or "app"
+            title = (w.get("title") or "")[:48]
+            lines.append(f"{i}: [{app}] {title}")
+        proc = subprocess.run(
+            ["fuzzel", "--dmenu", "-p", "restore> "],
+            input="\n".join(lines),
+            text=True,
+            capture_output=True,
+        )
+        sel = proc.stdout.strip()
+        if not sel:
+            return
+        idx = int(sel.split(":", 1)[0])
+        chosen = wins[idx]
+
+    wid = str(chosen["id"])
+    label = (chosen.get("app_id") or chosen.get("title") or "WINDOW")[:24].upper()
+    niri_action("move-window-to-workspace", "--window-id", wid, "--focus", "true", cur_ref)
+    niri_action("focus-window", "--id", wid)
+    osd("RESTORED", label)
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "hide"
+    if cmd == "hide":
+        hide_focused()
+    elif cmd == "restore":
+        restore_window()
+    else:
+        print("Usage: niri-minimize [hide|restore]", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
