@@ -79,15 +79,42 @@ workspace "4"
 workspace "5"
 workspace "minimized"
 
+// Global frosted-glass theme (0px corners, native blur, focused/unfocused opacity)
 window-rule {
     geometry-corner-radius 0
     clip-to-geometry true
+    opacity 0.94
+    background-effect {
+        blur true
+    }
+}
+
+window-rule {
+    match is-focused=false
+    opacity 0.88
+}
+
+// Foot already handles its own alpha=0.92 in foot.ini (avoid double-dimming when focused)
+window-rule {
+    match app-id=r#"^foot$"#
+    opacity 1.0
+    background-effect {
+        blur true
+    }
 }
 
 window-rule {
     match app-id=r#"^foot$"#
+    match is-focused=false
+    opacity 0.94
+}
+
+// Keep browsers, video players, games, and 3D/creative apps 100% opaque & crisp
+window-rule {
+    match app-id=r#"^(thorium-browser|Thorium-browser|vlc|mpv|steam|steam_app_.*|ai\.artcraft\..*|ai\.storyteller\..*|io\.tangencylabs\..*)$"#
+    opacity 1.0
     background-effect {
-        blur true
+        blur false
     }
 }
 

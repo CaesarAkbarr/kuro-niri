@@ -142,6 +142,47 @@ def update_foot(accent_hex, fg_hex):
         f.write(s)
 
 
+ZED_CFG = os.path.expanduser("~/.config/zed/settings.json")
+OBSIDIAN_SNIP = "/mnt/data/Backup/Cloud/obsidian/second_brain/.obsidian/snippets/niri-adaptive.css"
+
+
+def update_zed(accent_hex):
+    if not os.path.exists(ZED_CFG):
+        return
+    a = accent_hex.lower()
+    with open(ZED_CFG, "r", encoding="utf-8") as f:
+        s = f.read()
+    s = re.sub(r'("border\.focused":\s*")#[0-9a-fA-F]{6}ff(")', rf'\g<1>{a}ff\g<2>', s)
+    s = re.sub(r'("element\.active":\s*")#[0-9a-fA-F]{6}33(")', rf'\g<1>{a}33\g<2>', s)
+    s = re.sub(r'("text\.accent":\s*")#[0-9a-fA-F]{6}ff(")', rf'\g<1>{a}ff\g<2>', s)
+    with open(ZED_CFG, "w", encoding="utf-8") as f:
+        f.write(s)
+
+
+def update_obsidian(accent_hex, fg_hex):
+    if not os.path.exists(os.path.dirname(OBSIDIAN_SNIP)):
+        return
+    a = accent_hex.lower()
+    r, g, b = int(a[1:3], 16), int(a[3:5], 16), int(a[5:7], 16)
+    css = f"""/* Auto-synced with Niri monochrome + adaptive wallpaper accent */
+.theme-dark {{
+  --background-primary: #0d0d0d;
+  --background-primary-alt: #121212;
+  --background-secondary: #0d0d0d;
+  --background-secondary-alt: #141414;
+  --background-modifier-border: #2a2a2a;
+  --interactive-accent: {a};
+  --interactive-accent-hover: {a};
+  --text-accent: {a};
+  --text-accent-hover: {a};
+  --text-on-accent: {fg_hex};
+  --text-selection: rgba({r}, {g}, {b}, 0.28);
+}}
+"""
+    with open(OBSIDIAN_SNIP, "w", encoding="utf-8") as f:
+        f.write(css)
+
+
 def main():
     if len(sys.argv) < 2 or not os.path.exists(sys.argv[1]):
         print("Usage: extract_accent.py <image-path>", file=sys.stderr)
@@ -154,6 +195,8 @@ def main():
     update_niri_border(theme["accent"])
     update_fuzzel(theme["accent"], theme["accent_fg"])
     update_foot(theme["accent"], theme["accent_fg"])
+    update_zed(theme["accent"])
+    update_obsidian(theme["accent"], theme["accent_fg"])
     subprocess.run(["quickshell", "ipc", "call", "theme", "reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(theme["accent"])
 
