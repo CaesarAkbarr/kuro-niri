@@ -56,7 +56,7 @@ def restore_window():
         osd("MINIMIZED", "EMPTY")
         return
 
-    cur_ref = cur_ws.get("name") or str(cur_ws.get("idx"))
+    cur_ref = str(cur_ws["idx"])
     if cur_ref == "minimized":
         cur_ref = "1"
 
