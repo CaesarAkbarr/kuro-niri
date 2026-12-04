@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import sys
+
+
+def short_name(desc: str) -> str:
+    s = desc or "AUDIO"
+    for junk in (
+        "HD Audio Controller ",
+        "Analog Stereo",
+        "Digital Stereo (HDMI)",
+        "High Definition Audio Controller ",
+    ):
+        s = s.replace(junk, "").strip()
+    s = " ".join(s.split())
+    return (s[:24] or "SPEAKERS").upper()
+
+
+def get_sinks():
+    try:
+        sinks = json.loads(subprocess.check_output(["pactl", "-f", "json", "list", "sinks"], text=True, timeout=2))
+        default = subprocess.check_output(["pactl", "get-default-sink"], text=True, timeout=2).strip()
+        return sinks, default
+    except Exception:
+        return [], ""
+
+
+def osd(label: str, val: str):
+    subprocess.Popen(
+        [os.path.expanduser("~/.local/bin/niri-osd"), "msg", label, val, "none"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def set_sink(name: str, label: str):
+    subprocess.run(["pactl", "set-default-sink", name], check=False)
+    try:
+        inputs = json.loads(subprocess.check_output(["pactl", "-f", "json", "list", "short", "sink-inputs"], text=True, timeout=2))
+        for inp in inputs:
+            idx = str(inp.get("index", ""))
+            if idx:
+                subprocess.run(["pactl", "move-sink-input", idx, name], check=False)
+    except Exception:
+        pass
+    osd("OUTPUT", label)
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "next"
+    sinks, default = get_sinks()
+    if not sinks:
+        osd("OUTPUT", "NONE")
+        return
+
+    if cmd == "next":
+        if len(sinks) == 1:
+            osd("OUTPUT", short_name(sinks[0].get("description", "")) + " (ONLY)")
+            return
+        names = [s["name"] for s in sinks]
+        idx = names.index(default) if default in names else 0
+        nxt = sinks[(idx + 1) % len(sinks)]
+        set_sink(nxt["name"], short_name(nxt.get("description", "")))
+    elif cmd == "pick":
+        lines = []
+        for i, s in enumerate(sinks):
+            mark = "* " if s["name"] == default else "  "
+            lines.append(f"{i}: {mark}{s.get('description', s['name'])}")
+        proc = subprocess.run(["fuzzel", "--dmenu", "-p", "output> "], input="\n".join(lines), text=True, capture_output=True)
+        sel = proc.stdout.strip()
+        if not sel:
+            return
+        chosen = sinks[int(sel.split(":", 1)[0])]
+        set_sink(chosen["name"], short_name(chosen.get("description", "")))
+
+
+if __name__ == "__main__":
+    main()

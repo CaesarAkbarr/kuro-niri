@@ -181,6 +181,22 @@ def get_pwr():
     return {"power-saver": "SAVER", "balanced": "BAL", "performance": "PERF"}.get(raw, raw.upper()[:5] or "BAL")
 
 
+def get_audio_sink():
+    try:
+        sinks = json.loads(subprocess.check_output(["pactl", "-f", "json", "list", "sinks"], text=True, stderr=subprocess.DEVNULL, timeout=1.5))
+        default = run(["pactl", "get-default-sink"])
+        for s in sinks:
+            if s.get("name") == default:
+                desc = s.get("description") or "AUDIO"
+                for junk in ("HD Audio Controller ", "Analog Stereo", "Digital Stereo (HDMI)", "High Definition Audio Controller "):
+                    desc = desc.replace(junk, "").strip()
+                desc = " ".join(desc.split())
+                return (desc[:22] or "SPEAKERS").upper()
+    except Exception:
+        pass
+    return "DEFAULT"
+
+
 def get_media():
     try:
         st = run(["playerctl", "status"])
@@ -216,6 +232,7 @@ def main():
         "media_active": m_act,
         "media_status": m_st,
         "media_text": m_txt,
+        "audio_sink": get_audio_sink(),
     }))
 
 

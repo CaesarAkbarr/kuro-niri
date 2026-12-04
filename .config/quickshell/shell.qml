@@ -46,6 +46,7 @@ ShellRoot {
     property bool mediaActive: false
     property string mediaStatus: ""
     property string mediaText: ""
+    property string audioSink: "DEFAULT"
 
     function isPinned(key) {
         return stripPins.indexOf(key) !== -1;
@@ -147,6 +148,7 @@ ShellRoot {
                     shellRoot.mediaActive = !!d.media_active;
                     shellRoot.mediaStatus = d.media_status || "";
                     shellRoot.mediaText = d.media_text || "";
+                    shellRoot.audioSink = d.audio_sink || "DEFAULT";
                 } catch (e) {}
             }
         }
@@ -498,7 +500,7 @@ ShellRoot {
         }
     }
 
-    // 3. Bottom-left desktop widgets: Auto-Hide Now Playing + Micro System Strip
+    // 3. Bottom-left desktop widget: Customizable Micro System Strip
     PanelWindow {
         id: bottomLeftWidget
 
@@ -511,8 +513,9 @@ ShellRoot {
             left: 56
         }
 
-        implicitWidth: Math.max(360, sysStripRow.implicitWidth + 28)
-        implicitHeight: (shellRoot.mediaActive ? 42 : 0) + (shellRoot.stripPins.length > 0 ? 36 : 0)
+        implicitWidth: Math.max(220, sysStripRow.implicitWidth + 28)
+        implicitHeight: shellRoot.stripPins.length > 0 ? 36 : 0
+        visible: shellRoot.stripPins.length > 0
         color: "transparent"
 
         WlrLayershell.layer: WlrLayer.Bottom
@@ -523,49 +526,6 @@ ShellRoot {
         Column {
             anchors.fill: parent
             spacing: 6
-
-            // Auto-hide Now Playing
-            Rectangle {
-                visible: shellRoot.mediaActive
-                width: parent.width
-                height: 36
-                color: "#d90d0d0d"
-                border.color: shellRoot.themeAccent
-                border.width: 1
-
-                Row {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
-                    spacing: 8
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: shellRoot.mediaStatus + " //"
-                        color: "#f0f0f0"
-                        font.family: "Hack"
-                        font.pixelSize: 11
-                        font.bold: true
-                        font.letterSpacing: 1.0
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 72
-                        text: shellRoot.mediaText.toUpperCase()
-                        color: "#adadad"
-                        font.family: "Hack"
-                        font.pixelSize: 11
-                        elide: Text.ElideRight
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "media-play"], false)
-                }
-            }
 
             // Customizable Micro System Strip (right-click to edit pins)
             Rectangle {
@@ -611,6 +571,233 @@ ShellRoot {
                     onClicked: {
                         shellRoot.drawerOpen = true;
                         ctrlProc.running = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // 3b. Bottom-right desktop widget: Music Player + Volume + Audio Output Switcher
+    PanelWindow {
+        id: bottomRightMedia
+
+        anchors {
+            bottom: true
+            right: true
+        }
+        margins {
+            bottom: 48
+            right: 56
+        }
+
+        implicitWidth: 320
+        implicitHeight: 114
+        color: "transparent"
+
+        WlrLayershell.layer: WlrLayer.Bottom
+        WlrLayershell.namespace: "quickshell-media"
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        exclusionMode: ExclusionMode.Ignore
+
+        Timer {
+            id: mediaQuickRefresh
+            interval: 220
+            repeat: false
+            onTriggered: sysProc.running = true
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "#d90d0d0d"
+            border.color: shellRoot.themeAccent
+            border.width: 1
+
+            Column {
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 8
+
+                // Row 1: Track status & title
+                Row {
+                    width: parent.width
+                    spacing: 8
+
+                    Text {
+                        text: (shellRoot.mediaActive ? shellRoot.mediaStatus : "IDLE") + " //"
+                        color: shellRoot.mediaActive ? shellRoot.themeAccent : "#777777"
+                        font.family: "Hack"
+                        font.pixelSize: 11
+                        font.bold: true
+                        font.letterSpacing: 1.0
+                    }
+
+                    Text {
+                        width: parent.width - 74
+                        text: shellRoot.mediaActive ? shellRoot.mediaText.toUpperCase() : "NO MEDIA"
+                        color: shellRoot.mediaActive ? "#e6e6e6" : "#666666"
+                        font.family: "Hack"
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                    }
+                }
+
+                // Row 2: Transport (prev / play-pause / next) + Volume adjuster
+                Row {
+                    width: parent.width
+                    spacing: 6
+
+                    Rectangle {
+                        width: 34; height: 26
+                        color: "#1a1a1a"; border.color: "#4a4a4a"; border.width: 1
+                        Text { anchors.centerIn: parent; text: "<<"; color: "#e6e6e6"; font.family: "Hack"; font.pixelSize: 10; font.bold: true }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "media-prev"], false);
+                                mediaQuickRefresh.restart();
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        property bool playing: shellRoot.mediaActive && shellRoot.mediaStatus === "PLAY"
+                        width: 42; height: 26
+                        color: playing ? shellRoot.themeAccent : "#1a1a1a"
+                        border.color: playing ? shellRoot.themeAccent : "#4a4a4a"
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: parent.playing ? "||" : ">"
+                            color: parent.playing ? shellRoot.themeAccentFg : "#f0f0f0"
+                            font.family: "Hack"; font.pixelSize: 10; font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "media-play"], false);
+                                mediaQuickRefresh.restart();
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 34; height: 26
+                        color: "#1a1a1a"; border.color: "#4a4a4a"; border.width: 1
+                        Text { anchors.centerIn: parent; text: ">>"; color: "#e6e6e6"; font.family: "Hack"; font.pixelSize: 10; font.bold: true }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "media-next"], false);
+                                mediaQuickRefresh.restart();
+                            }
+                        }
+                    }
+
+                    Item { width: 6; height: 1 }
+
+                    Rectangle {
+                        width: 28; height: 26
+                        color: "#1a1a1a"; border.color: "#4a4a4a"; border.width: 1
+                        Text { anchors.centerIn: parent; text: "-"; color: "#e6e6e6"; font.family: "Hack"; font.pixelSize: 11; font.bold: true }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "vol-down"], false);
+                                mediaQuickRefresh.restart();
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        property bool muted: (shellRoot.sysMetrics["VOL"] || "") === "MUTE"
+                        width: 96; height: 26
+                        color: muted ? "#261414" : "#141414"
+                        border.color: muted ? "#774444" : "#3a3a3a"
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "VOL " + (shellRoot.sysMetrics["VOL"] || "--")
+                            color: parent.muted ? "#999999" : "#f0f0f0"
+                            font.family: "Hack"; font.pixelSize: 10; font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "vol-mute"], false);
+                                mediaQuickRefresh.restart();
+                            }
+                            onWheel: wheel => {
+                                const act = wheel.angleDelta.y > 0 ? "vol-up" : "vol-down";
+                                shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", act], false);
+                                mediaQuickRefresh.restart();
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 28; height: 26
+                        color: "#1a1a1a"; border.color: "#4a4a4a"; border.width: 1
+                        Text { anchors.centerIn: parent; text: "+"; color: "#e6e6e6"; font.family: "Hack"; font.pixelSize: 11; font.bold: true }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "vol-up"], false);
+                                mediaQuickRefresh.restart();
+                            }
+                        }
+                    }
+                }
+
+                // Row 3: Audio output switcher (L-click: cycle sink, R-click: pavucontrol)
+                Rectangle {
+                    width: parent.width
+                    height: 24
+                    color: "#141414"
+                    border.color: "#3a3a3a"
+                    border.width: 1
+
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        spacing: 6
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "OUT //"
+                            color: "#9e9e9e"
+                            font.family: "Hack"; font.pixelSize: 9; font.bold: true
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - 78
+                            text: shellRoot.audioSink
+                            color: "#e6e6e6"
+                            font.family: "Hack"; font.pixelSize: 9
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "[SW]"
+                            color: shellRoot.themeAccent
+                            font.family: "Hack"; font.pixelSize: 9; font.bold: true
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton) {
+                                shellRoot.runCmd(["pavucontrol"], false);
+                            } else {
+                                shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-audio-sink", "next"], false);
+                                mediaQuickRefresh.restart();
+                            }
+                        }
                     }
                 }
             }
