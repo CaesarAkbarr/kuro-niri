@@ -95,15 +95,14 @@ def get_gpu():
             except Exception:
                 pass
     if nv_status == "active":
-        out = run(["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"])
+        out = run(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"])
         if out:
-            parts = [p.strip() for p in out.splitlines()[0].split(",")]
-            if len(parts) >= 2:
-                return f"NV {parts[0]}% {parts[1]}C"
-            return f"NV {parts[0]}%"
+            val = out.splitlines()[0].strip()
+            if val.isdigit():
+                return f"{val}%"
     if amd_busy is not None:
-        return f"IGPU {amd_busy}%"
-    return "SLEEP" if nv_status == "suspended" else "N/A"
+        return f"{amd_busy}%"
+    return "0%"
 
 
 def get_mem():
