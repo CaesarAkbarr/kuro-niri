@@ -334,7 +334,7 @@ ShellRoot {
 
         Rectangle {
             anchors.fill: parent
-            color: "#d90d0d0d"
+            color: "#e80d0d0d"
             border.color: shellRoot.themeAccent
             border.width: 1
             radius: 0
@@ -460,7 +460,7 @@ ShellRoot {
 
         Rectangle {
             anchors.fill: parent
-            color: "#d90d0d0d"
+            color: "#e80d0d0d"
             border.color: shellRoot.themeAccent
             border.width: 1
             radius: 0
@@ -572,7 +572,7 @@ ShellRoot {
                 visible: shellRoot.stripPins.length > 0
                 width: Math.max(220, sysStripRow.implicitWidth + 28)
                 height: 36
-                color: "#d90d0d0d"
+                color: "#e80d0d0d"
                 border.color: shellRoot.themeAccent
                 border.width: 1
 
@@ -654,7 +654,7 @@ ShellRoot {
             y: 0
             x: shellRoot.mediaActive ? 0 : 44
             opacity: shellRoot.mediaActive ? 1.0 : 0.0
-            color: "#d90d0d0d"
+            color: "#e80d0d0d"
             border.color: shellRoot.themeAccent
             border.width: 1
 

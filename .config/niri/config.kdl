@@ -91,7 +91,7 @@ window-rule {
     geometry-corner-radius 0
     clip-to-geometry true
     draw-border-with-background false
-    opacity 0.88
+    opacity 0.93
     background-effect {
         blur true
         xray false
@@ -100,7 +100,7 @@ window-rule {
 
 window-rule {
     match is-focused=false
-    opacity 0.80
+    opacity 0.87
 }
 
 // Foot already handles its own alpha=0.92 in foot.ini (avoid double-dimming when focused)
@@ -116,7 +116,7 @@ window-rule {
 window-rule {
     match app-id=r#"^foot$"#
     match is-focused=false
-    opacity 0.90
+    opacity 0.92
 }
 
 // Keep browsers, video players, games, and 3D/creative apps 100% opaque & crisp
