@@ -47,6 +47,29 @@ ShellRoot {
     property string mediaStatus: ""
     property string mediaText: ""
     property string audioSink: "DEFAULT"
+    property var eqBars: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+    Process {
+        id: eqWatchProc
+        command: ["python3", Quickshell.env("HOME") + "/.config/quickshell/eq_watch.py"]
+        running: shellRoot.mediaActive && shellRoot.mediaStatus === "PLAY"
+        onRunningChanged: {
+            if (!running) shellRoot.eqBars = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        }
+        stdout: SplitParser {
+            onRead: data => {
+                const parts = data.trim().split(",");
+                if (parts.length === 12) {
+                    const out = [];
+                    for (let i = 0; i < 12; i++) {
+                        const v = parseFloat(parts[i]);
+                        out.push(isNaN(v) ? 0 : v);
+                    }
+                    shellRoot.eqBars = out;
+                }
+            }
+        }
+    }
 
     function isPinned(key) {
         return stripPins.indexOf(key) !== -1;
@@ -268,6 +291,14 @@ ShellRoot {
             onTriggered: desktopWidget.updateClock()
         }
 
+        Timer {
+            id: ghRetryTimer
+            interval: 10000
+            running: false
+            repeat: true
+            onTriggered: ghProc.running = true
+        }
+
         Process {
             id: ghProc
             command: ["python3", Quickshell.env("HOME") + "/.config/quickshell/gh_contrib.py", desktopWidget.ghUser]
@@ -275,11 +306,20 @@ ShellRoot {
             stdout: StdioCollector {
                 onStreamFinished: {
                     const raw = this.text.trim();
-                    if (raw.length > 0) {
-                        const items = raw.split(",");
-                        if (items.length > 0) {
-                            desktopWidget.ghLevels = items;
-                        }
+                    if (raw === "RETRY" || raw.length === 0) {
+                        ghRetryTimer.running = true;
+                        return;
+                    }
+                    if (raw.startsWith("CACHED:")) {
+                        const items = raw.slice(7).split(",");
+                        if (items.length > 0) desktopWidget.ghLevels = items;
+                        ghRetryTimer.running = true;
+                        return;
+                    }
+                    const items = raw.split(",");
+                    if (items.length > 0) {
+                        desktopWidget.ghLevels = items;
+                        ghRetryTimer.running = false;
                     }
                 }
             }
@@ -396,16 +436,16 @@ ShellRoot {
         }
     }
 
-    // 2. Top-right desktop pill: Workspace + Minimized Counter + Drawer Toggle
+    // 2. Bottom-right desktop pill: Workspace + Minimized Counter + Drawer Toggle
     PanelWindow {
-        id: topRightPill
+        id: bottomRightPill
 
         anchors {
-            top: true
+            bottom: true
             right: true
         }
         margins {
-            top: 56
+            bottom: 48
             right: 56
         }
 
@@ -577,22 +617,23 @@ ShellRoot {
         }
     }
 
-    // 3b. Bottom-right desktop widget: Music Player + Volume + Audio Output Switcher
+    // 3b. Top-right desktop widget: Auto-Hide Music Player + Equalizer + Volume + Output Switcher
     PanelWindow {
-        id: bottomRightMedia
+        id: topRightMedia
 
         anchors {
-            bottom: true
+            top: true
             right: true
         }
         margins {
-            bottom: 48
-            right: 56
+            top: 56
+            right: 12
         }
 
-        implicitWidth: 320
-        implicitHeight: 114
+        implicitWidth: 364
+        implicitHeight: 146
         color: "transparent"
+        visible: shellRoot.mediaActive || mediaCard.opacity > 0.01
 
         WlrLayershell.layer: WlrLayer.Bottom
         WlrLayershell.namespace: "quickshell-media"
@@ -607,10 +648,28 @@ ShellRoot {
         }
 
         Rectangle {
-            anchors.fill: parent
+            id: mediaCard
+            width: 320
+            height: 146
+            y: 0
+            x: shellRoot.mediaActive ? 0 : 44
+            opacity: shellRoot.mediaActive ? 1.0 : 0.0
             color: "#d90d0d0d"
             border.color: shellRoot.themeAccent
             border.width: 1
+
+            Behavior on x {
+                NumberAnimation {
+                    duration: shellRoot.mediaActive ? 280 : 200
+                    easing.type: shellRoot.mediaActive ? Easing.OutCubic : Easing.InCubic
+                }
+            }
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: shellRoot.mediaActive ? 240 : 180
+                    easing.type: Easing.OutCubic
+                }
+            }
 
             Column {
                 anchors.fill: parent
@@ -641,7 +700,44 @@ ShellRoot {
                     }
                 }
 
-                // Row 2: Transport (prev / play-pause / next) + Volume adjuster
+                // Row 2: 12-band Live Equalizer
+                Rectangle {
+                    width: parent.width
+                    height: 24
+                    color: "#111111"
+                    border.color: "#2a2a2a"
+                    border.width: 1
+
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: 6
+                        anchors.rightMargin: 6
+                        anchors.topMargin: 3
+                        anchors.bottomMargin: 3
+                        spacing: 4
+
+                        Repeater {
+                            model: 12
+                            Item {
+                                width: 20
+                                height: 18
+
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: Math.max(2, Math.round((shellRoot.eqBars[index] || 0) * 18))
+                                    color: shellRoot.mediaStatus === "PLAY" ? shellRoot.themeAccent : "#444444"
+
+                                    Behavior on height {
+                                        NumberAnimation { duration: 70; easing.type: Easing.OutQuad }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Row 3: Transport (prev / play-pause / next) + Volume adjuster
                 Row {
                     width: parent.width
                     spacing: 6
@@ -748,7 +844,7 @@ ShellRoot {
                     }
                 }
 
-                // Row 3: Audio output switcher (L-click: cycle sink, R-click: pavucontrol)
+                // Row 4: Audio output switcher (L-click: cycle sink, R-click: pavucontrol)
                 Rectangle {
                     width: parent.width
                     height: 24
@@ -809,18 +905,18 @@ ShellRoot {
         id: controlDrawer
 
         anchors {
-            top: true
+            bottom: true
             right: true
         }
         margins {
-            top: 100
+            bottom: 64
             right: 56
         }
 
         implicitWidth: 320
-        implicitHeight: 506
+        implicitHeight: 534
         color: "transparent"
-        visible: shellRoot.drawerOpen
+        visible: shellRoot.drawerOpen || drawerCard.opacity > 0.01
 
         property string powerConfirm: ""
         onVisibleChanged: if (!visible) powerConfirm = ""
@@ -838,8 +934,26 @@ ShellRoot {
         exclusionMode: ExclusionMode.Ignore
 
         Rectangle {
-            anchors.fill: parent
+            id: drawerCard
+            width: 320
+            height: 506
+            x: 0
+            y: shellRoot.drawerOpen ? 0 : 28
+            opacity: shellRoot.drawerOpen ? 1.0 : 0.0
             color: "#ec0d0d0d"
+
+            Behavior on y {
+                NumberAnimation {
+                    duration: shellRoot.drawerOpen ? 260 : 180
+                    easing.type: shellRoot.drawerOpen ? Easing.OutCubic : Easing.InCubic
+                }
+            }
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: shellRoot.drawerOpen ? 220 : 160
+                    easing.type: Easing.OutCubic
+                }
+            }
             border.color: shellRoot.themeAccent
             border.width: 1
             radius: 0

@@ -1,12 +1,12 @@
 // Niri configuration — 1-bit monochrome dithered aesthetic
 
 cursor {
-    xcursor-theme "Breeze_Light"
+    xcursor-theme "breeze_cursors"
     xcursor-size 24
 }
 
 environment {
-    XCURSOR_THEME "Breeze_Light"
+    XCURSOR_THEME "breeze_cursors"
     XCURSOR_SIZE "24"
     GTK_THEME "Breeze-Dark"
     QT_QPA_PLATFORMTHEME "kde"
@@ -50,7 +50,7 @@ layout {
 
     border {
         width 1
-        active-color "#d24b74"
+        active-color "#e6e6e6"
         inactive-color "#2a2a2a"
         urgent-color "#ffffff"
     }

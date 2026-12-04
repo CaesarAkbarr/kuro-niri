@@ -135,7 +135,7 @@ def update_foot(accent_hex, fg_hex):
     fg = fg_hex.lstrip("#").lower()
     with open(FOOT_CFG, "r", encoding="utf-8") as f:
         s = f.read()
-    s = re.sub(r"^(color=)[0-9a-fA-F]{6}\s+[0-9a-fA-F]{6}$", rf"\g<1>{fg} {a}", s, flags=re.M)
+    s = re.sub(r"^(cursor=)[0-9a-fA-F]{6}\s+[0-9a-fA-F]{6}$", rf"\g<1>{fg} {a}", s, flags=re.M)
     s = re.sub(r"^(selection-foreground=)[0-9a-fA-F]{6}$", rf"\g<1>{fg}", s, flags=re.M)
     s = re.sub(r"^(selection-background=)[0-9a-fA-F]{6}$", rf"\g<1>{a}", s, flags=re.M)
     with open(FOOT_CFG, "w", encoding="utf-8") as f:
