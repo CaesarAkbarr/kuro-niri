@@ -42,9 +42,14 @@ def hide_focused():
         osd("MINIMIZE", "NO WINDOW")
         return
     min_ws = get_ws_by_name("minimized")
-    if min_ws and win.get("workspace_id") == min_ws.get("id"):
-        return
     title = (win.get("app_id") or win.get("title") or "WINDOW")[:24].upper()
+    # If already on minimized workspace, toggle-restore to workspace 1
+    if min_ws and win.get("workspace_id") == min_ws.get("id"):
+        wid = str(win["id"])
+        niri_action("move-window-to-workspace", "--window-id", wid, "--focus", "true", "1")
+        niri_action("focus-window", "--id", wid)
+        osd("RESTORED", title)
+        return
     niri_action("move-window-to-workspace", "--focus", "false", "minimized")
     osd("MINIMIZED", title)
 
@@ -56,9 +61,7 @@ def restore_window():
         osd("MINIMIZED", "EMPTY")
         return
 
-    cur_ref = str(cur_ws["idx"])
-    if cur_ref == "minimized":
-        cur_ref = "1"
+    cur_ref = "1" if cur_ws.get("name") == "minimized" else str(cur_ws["idx"])
 
     wins = [w for w in niri_json("windows") if w.get("workspace_id") == min_ws["id"]]
     if not wins:

@@ -72,6 +72,15 @@ window-rule {
     clip-to-geometry true
 }
 
+recent-windows {
+    binds {
+        Alt+Tab       { next-window     scope="workspace"; }
+        Alt+Shift+Tab { previous-window scope="workspace"; }
+        Mod+Tab       { next-window     scope="workspace"; }
+        Mod+Shift+Tab { previous-window scope="workspace"; }
+    }
+}
+
 binds {
     // Launchers & core
     Mod+T { spawn "foot"; }

@@ -39,7 +39,7 @@ def main():
 
     cur_id = cur["id"]
     cur_ref = str(cur["idx"])
-    if cur_ref == "minimized":
+    if cur.get("name") == "minimized":
         niri_action("focus-workspace", "1")
         osd("WORKSPACE", "1")
         return
