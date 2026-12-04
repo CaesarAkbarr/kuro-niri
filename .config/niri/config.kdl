@@ -92,6 +92,7 @@ binds {
     Mod+M       { spawn "/home/caesar/.local/bin/niri-minimize" "hide"; }
     Mod+Shift+M { spawn "/home/caesar/.local/bin/niri-minimize" "restore"; }
     Mod+Shift+D { spawn "/home/caesar/.local/bin/niri-show-desktop"; }
+    Mod+X       { spawn "/home/caesar/.local/bin/niri-toggle" "drawer"; }
 
     // Focus columns & windows
     Mod+Left  { focus-column-left; }

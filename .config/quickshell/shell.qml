@@ -6,7 +6,157 @@ import Quickshell.Io
 ShellRoot {
     id: shellRoot
 
-    // 1. Desktop background widget: Clock + 20-week GitHub contribution graph
+    // Shared state across desktop widgets & collapsible drawer
+    property string wsLabel: "1"
+    property int minCount: 0
+    property int batPct: 0
+    property bool batCharging: false
+    property int cpuPct: 0
+    property string memUsed: "0.0G"
+    property bool mediaActive: false
+    property string mediaStatus: ""
+    property string mediaText: ""
+
+    property bool drawerOpen: false
+    property bool wifiOn: false
+    property string wifiSsid: "OFF"
+    property bool btOn: false
+    property bool hotspotOn: false
+    property int volPct: 0
+    property bool volMuted: false
+    property bool micMuted: false
+    property int brtPct: 0
+    property string powerProfile: "BAL"
+
+    // Pomodoro state
+    property bool pomoRunning: false
+    property bool pomoIsBreak: false
+    property int pomoTotal: 1500
+    property int pomoLeft: 1500
+
+    function formatTimer(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+    }
+
+    function runCmd(args, refreshCtrl) {
+        cmdRunner.command = args;
+        cmdRunner.refreshAfter = refreshCtrl === true;
+        cmdRunner.running = true;
+    }
+
+    Process {
+        id: cmdRunner
+        property bool refreshAfter: false
+        onExited: {
+            if (refreshAfter) {
+                ctrlRefreshDelay.restart();
+            }
+            sysProc.running = true;
+        }
+    }
+
+    Timer {
+        id: ctrlRefreshDelay
+        interval: 220
+        repeat: false
+        onTriggered: ctrlProc.running = true
+    }
+
+    // System status poller (workspace, minimized count, bat, cpu, mem, media)
+    Process {
+        id: sysProc
+        command: ["python3", Quickshell.env("HOME") + "/.config/quickshell/sys_status.py"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(this.text.trim());
+                    shellRoot.wsLabel = d.ws || "1";
+                    shellRoot.minCount = d.min || 0;
+                    shellRoot.batPct = d.bat || 0;
+                    shellRoot.batCharging = !!d.chg;
+                    shellRoot.cpuPct = d.cpu || 0;
+                    shellRoot.memUsed = d.mem || "0.0G";
+                    shellRoot.mediaActive = !!d.media_active;
+                    shellRoot.mediaStatus = d.media_status || "";
+                    shellRoot.mediaText = d.media_text || "";
+                } catch (e) {}
+            }
+        }
+    }
+
+    Timer {
+        interval: 2500
+        running: true
+        repeat: true
+        onTriggered: sysProc.running = true
+    }
+
+    // Control center status poller (only runs when drawer opens or after toggles)
+    Process {
+        id: ctrlProc
+        command: ["python3", Quickshell.env("HOME") + "/.config/quickshell/ctrl_status.py"]
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(this.text.trim());
+                    shellRoot.wifiOn = !!d.wifi;
+                    shellRoot.wifiSsid = d.ssid || "OFF";
+                    shellRoot.btOn = !!d.bt;
+                    shellRoot.hotspotOn = !!d.hotspot;
+                    shellRoot.volPct = d.vol || 0;
+                    shellRoot.volMuted = !!d.vol_muted;
+                    shellRoot.micMuted = !!d.mic_muted;
+                    shellRoot.brtPct = d.brt || 0;
+                    shellRoot.powerProfile = d.profile || "BAL";
+                } catch (e) {}
+            }
+        }
+    }
+
+    Timer {
+        interval: 4000
+        running: shellRoot.drawerOpen
+        repeat: true
+        onTriggered: ctrlProc.running = true
+    }
+
+    // Pomodoro 1-second tick
+    Timer {
+        interval: 1000
+        running: shellRoot.pomoRunning
+        repeat: true
+        onTriggered: {
+            if (shellRoot.pomoLeft > 1) {
+                shellRoot.pomoLeft -= 1;
+            } else {
+                shellRoot.pomoLeft = 0;
+                shellRoot.pomoRunning = false;
+                shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "msg", "POMODORO", shellRoot.pomoIsBreak ? "BREAK DONE" : "FOCUS DONE", "none"], false);
+            }
+        }
+    }
+
+    // IPC handler for collapsible drawer (Mod+X)
+    IpcHandler {
+        target: "drawer"
+
+        function toggle(): void {
+            shellRoot.drawerOpen = !shellRoot.drawerOpen;
+            if (shellRoot.drawerOpen) {
+                ctrlProc.running = true;
+            }
+        }
+
+        function close(): void {
+            shellRoot.drawerOpen = false;
+        }
+    }
+
+    // 1. Top-left desktop widget: Clock + Date + 20-week GitHub contribution graph
     PanelWindow {
         id: desktopWidget
 
@@ -179,7 +329,657 @@ ShellRoot {
         }
     }
 
-    // 2. Minimalist 1-bit monochrome OSD popup (volume, brightness, capslock, media, minimize)
+    // 2. Top-right desktop pill: Workspace + Minimized Counter + Drawer Toggle
+    PanelWindow {
+        id: topRightPill
+
+        anchors {
+            top: true
+            right: true
+        }
+        margins {
+            top: 56
+            right: 56
+        }
+
+        implicitWidth: 236
+        implicitHeight: 36
+        color: "transparent"
+
+        WlrLayershell.layer: WlrLayer.Bottom
+        WlrLayershell.namespace: "quickshell-ws"
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        exclusionMode: ExclusionMode.Ignore
+
+        Rectangle {
+            anchors.fill: parent
+            color: "#d90d0d0d"
+            border.color: "#e6e6e6"
+            border.width: 1
+            radius: 0
+
+            Row {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 6
+                spacing: 10
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "WS " + shellRoot.wsLabel
+                    color: "#f0f0f0"
+                    font.family: "Hack"
+                    font.pixelSize: 11
+                    font.bold: true
+                    font.letterSpacing: 1.2
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "//"
+                    color: "#4a4a4a"
+                    font.family: "Hack"
+                    font.pixelSize: 11
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "MIN " + shellRoot.minCount
+                    color: shellRoot.minCount > 0 ? "#f0f0f0" : "#737373"
+                    font.family: "Hack"
+                    font.pixelSize: 11
+                    font.bold: shellRoot.minCount > 0
+                    font.letterSpacing: 1.2
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-minimize", "restore"], false)
+                    }
+                }
+
+                Item {
+                    width: Math.max(4, parent.width - 170)
+                    height: 1
+                }
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 46
+                    height: 24
+                    color: shellRoot.drawerOpen ? "#f0f0f0" : "#1a1a1a"
+                    border.color: "#e6e6e6"
+                    border.width: 1
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: shellRoot.drawerOpen ? "[ - ]" : "[ + ]"
+                        color: shellRoot.drawerOpen ? "#0d0d0d" : "#f0f0f0"
+                        font.family: "Hack"
+                        font.pixelSize: 10
+                        font.bold: true
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            shellRoot.drawerOpen = !shellRoot.drawerOpen;
+                            if (shellRoot.drawerOpen) ctrlProc.running = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Bottom-left desktop widgets: Auto-Hide Now Playing + Micro System Strip
+    PanelWindow {
+        id: bottomLeftWidget
+
+        anchors {
+            bottom: true
+            left: true
+        }
+        margins {
+            bottom: 48
+            left: 56
+        }
+
+        implicitWidth: 360
+        implicitHeight: shellRoot.mediaActive ? 78 : 36
+        color: "transparent"
+
+        WlrLayershell.layer: WlrLayer.Bottom
+        WlrLayershell.namespace: "quickshell-sys"
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        exclusionMode: ExclusionMode.Ignore
+
+        Column {
+            anchors.fill: parent
+            spacing: 6
+
+            // Auto-hide Now Playing
+            Rectangle {
+                visible: shellRoot.mediaActive
+                width: parent.width
+                height: 36
+                color: "#d90d0d0d"
+                border.color: "#e6e6e6"
+                border.width: 1
+
+                Row {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 8
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: shellRoot.mediaStatus + " //"
+                        color: "#f0f0f0"
+                        font.family: "Hack"
+                        font.pixelSize: 11
+                        font.bold: true
+                        font.letterSpacing: 1.0
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 72
+                        text: shellRoot.mediaText.toUpperCase()
+                        color: "#adadad"
+                        font.family: "Hack"
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "media-play"], false)
+                }
+            }
+
+            // Micro System Strip (BAT // CPU // MEM)
+            Rectangle {
+                width: parent.width
+                height: 36
+                color: "#d90d0d0d"
+                border.color: "#e6e6e6"
+                border.width: 1
+
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 14
+
+                    Text {
+                        text: "BAT " + shellRoot.batPct + "%" + (shellRoot.batCharging ? "+" : "")
+                        color: shellRoot.batPct <= 20 && !shellRoot.batCharging ? "#f0f0f0" : "#cccccc"
+                        font.family: "Hack"
+                        font.pixelSize: 11
+                        font.bold: true
+                        font.letterSpacing: 1.0
+                    }
+                    Text { text: "//"; color: "#4a4a4a"; font.family: "Hack"; font.pixelSize: 11 }
+                    Text {
+                        text: "CPU " + shellRoot.cpuPct + "%"
+                        color: "#cccccc"
+                        font.family: "Hack"
+                        font.pixelSize: 11
+                        font.letterSpacing: 1.0
+                    }
+                    Text { text: "//"; color: "#4a4a4a"; font.family: "Hack"; font.pixelSize: 11 }
+                    Text {
+                        text: "MEM " + shellRoot.memUsed
+                        color: "#cccccc"
+                        font.family: "Hack"
+                        font.pixelSize: 11
+                        font.letterSpacing: 1.0
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. Collapsible 1-Bit Control Center + Pomodoro Drawer (Overlay, toggle via [+] or Mod+X)
+    PanelWindow {
+        id: controlDrawer
+
+        anchors {
+            top: true
+            right: true
+        }
+        margins {
+            top: 100
+            right: 56
+        }
+
+        implicitWidth: 320
+        implicitHeight: 386
+        color: "transparent"
+        visible: shellRoot.drawerOpen
+
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "quickshell-drawer"
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        exclusionMode: ExclusionMode.Ignore
+
+        Rectangle {
+            anchors.fill: parent
+            color: "#ec0d0d0d"
+            border.color: "#e6e6e6"
+            border.width: 1
+            radius: 0
+
+            Column {
+                anchors.fill: parent
+                anchors.margins: 14
+                spacing: 12
+
+                // Header
+                Row {
+                    width: parent.width
+                    Text {
+                        id: drawerTitle
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "CONTROL // CENTER"
+                        color: "#f0f0f0"
+                        font.family: "Hack"
+                        font.pixelSize: 11
+                        font.bold: true
+                        font.letterSpacing: 1.5
+                    }
+                    Item {
+                        width: Math.max(8, parent.width - drawerTitle.implicitWidth - 28)
+                        height: 1
+                    }
+                    Rectangle {
+                        width: 24
+                        height: 20
+                        color: "#1a1a1a"
+                        border.color: "#666666"
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "X"
+                            color: "#f0f0f0"
+                            font.family: "Hack"
+                            font.pixelSize: 10
+                            font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: shellRoot.drawerOpen = false
+                        }
+                    }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: "#333333" }
+
+                // 2x3 Quick Toggles Grid
+                Grid {
+                    columns: 3
+                    rowSpacing: 8
+                    columnSpacing: 8
+                    width: parent.width
+
+                    // WIFI
+                    Rectangle {
+                        width: 92; height: 48
+                        color: shellRoot.wifiOn ? "#f0f0f0" : "#141414"
+                        border.color: shellRoot.wifiOn ? "#f0f0f0" : "#3a3a3a"
+                        border.width: 1
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 3
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "WIFI"
+                                color: shellRoot.wifiOn ? "#0d0d0d" : "#9e9e9e"
+                                font.family: "Hack"; font.pixelSize: 10; font.bold: true
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 82; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                                text: shellRoot.wifiOn ? shellRoot.wifiSsid.toUpperCase() : "OFF"
+                                color: shellRoot.wifiOn ? "#333333" : "#666666"
+                                font.family: "Hack"; font.pixelSize: 9
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-toggle", "wifi"], true)
+                        }
+                    }
+
+                    // BLUETOOTH
+                    Rectangle {
+                        width: 92; height: 48
+                        color: shellRoot.btOn ? "#f0f0f0" : "#141414"
+                        border.color: shellRoot.btOn ? "#f0f0f0" : "#3a3a3a"
+                        border.width: 1
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 3
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "BT"
+                                color: shellRoot.btOn ? "#0d0d0d" : "#9e9e9e"
+                                font.family: "Hack"; font.pixelSize: 10; font.bold: true
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: shellRoot.btOn ? "ON" : "OFF"
+                                color: shellRoot.btOn ? "#333333" : "#666666"
+                                font.family: "Hack"; font.pixelSize: 9
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-toggle", "bt"], true)
+                        }
+                    }
+
+                    // HOTSPOT
+                    Rectangle {
+                        width: 92; height: 48
+                        color: shellRoot.hotspotOn ? "#f0f0f0" : "#141414"
+                        border.color: shellRoot.hotspotOn ? "#f0f0f0" : "#3a3a3a"
+                        border.width: 1
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 3
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "HOTSPOT"
+                                color: shellRoot.hotspotOn ? "#0d0d0d" : "#9e9e9e"
+                                font.family: "Hack"; font.pixelSize: 10; font.bold: true
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: shellRoot.hotspotOn ? "ON" : "OFF"
+                                color: shellRoot.hotspotOn ? "#333333" : "#666666"
+                                font.family: "Hack"; font.pixelSize: 9
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-toggle", "hotspot"], true)
+                        }
+                    }
+
+                    // AUDIO MUTE
+                    Rectangle {
+                        width: 92; height: 48
+                        color: !shellRoot.volMuted ? "#f0f0f0" : "#141414"
+                        border.color: !shellRoot.volMuted ? "#f0f0f0" : "#3a3a3a"
+                        border.width: 1
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 3
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "AUDIO"
+                                color: !shellRoot.volMuted ? "#0d0d0d" : "#9e9e9e"
+                                font.family: "Hack"; font.pixelSize: 10; font.bold: true
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: shellRoot.volMuted ? "MUTED" : shellRoot.volPct + "%"
+                                color: !shellRoot.volMuted ? "#333333" : "#666666"
+                                font.family: "Hack"; font.pixelSize: 9
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "vol-mute"], true)
+                        }
+                    }
+
+                    // MIC MUTE
+                    Rectangle {
+                        width: 92; height: 48
+                        color: !shellRoot.micMuted ? "#f0f0f0" : "#141414"
+                        border.color: !shellRoot.micMuted ? "#f0f0f0" : "#3a3a3a"
+                        border.width: 1
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 3
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "MIC"
+                                color: !shellRoot.micMuted ? "#0d0d0d" : "#9e9e9e"
+                                font.family: "Hack"; font.pixelSize: 10; font.bold: true
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: shellRoot.micMuted ? "MUTED" : "LIVE"
+                                color: !shellRoot.micMuted ? "#333333" : "#666666"
+                                font.family: "Hack"; font.pixelSize: 9
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "mic-mute"], true)
+                        }
+                    }
+
+                    // POWER PROFILE
+                    Rectangle {
+                        width: 92; height: 48
+                        color: "#1a1a1a"
+                        border.color: "#808080"
+                        border.width: 1
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 3
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "POWER"
+                                color: "#f0f0f0"
+                                font.family: "Hack"; font.pixelSize: 10; font.bold: true
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: shellRoot.powerProfile
+                                color: "#adadad"
+                                font.family: "Hack"; font.pixelSize: 9
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-toggle", "profile"], true)
+                        }
+                    }
+                }
+
+                // Volume & Brightness quick steppers
+                Row {
+                    width: parent.width
+                    spacing: 8
+
+                    Rectangle {
+                        width: 142; height: 28
+                        color: "#141414"; border.color: "#333333"; border.width: 1
+                        Row {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8; anchors.rightMargin: 8
+                            spacing: 6
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "VOL"; color: "#9e9e9e"; font.family: "Hack"; font.pixelSize: 10 }
+                            Item { width: 12; height: 1 }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter; text: "[-]"
+                                color: "#f0f0f0"; font.family: "Hack"; font.pixelSize: 10; font.bold: true
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "vol-down"], true) }
+                            }
+                            Text { anchors.verticalCenter: parent.verticalCenter; width: 32; horizontalAlignment: Text.AlignHCenter; text: shellRoot.volPct + "%"; color: "#cccccc"; font.family: "Hack"; font.pixelSize: 10 }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter; text: "[+]"
+                                color: "#f0f0f0"; font.family: "Hack"; font.pixelSize: 10; font.bold: true
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "vol-up"], true) }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 142; height: 28
+                        color: "#141414"; border.color: "#333333"; border.width: 1
+                        Row {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8; anchors.rightMargin: 8
+                            spacing: 6
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "BRT"; color: "#9e9e9e"; font.family: "Hack"; font.pixelSize: 10 }
+                            Item { width: 12; height: 1 }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter; text: "[-]"
+                                color: "#f0f0f0"; font.family: "Hack"; font.pixelSize: 10; font.bold: true
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "bright-down"], true) }
+                            }
+                            Text { anchors.verticalCenter: parent.verticalCenter; width: 32; horizontalAlignment: Text.AlignHCenter; text: shellRoot.brtPct + "%"; color: "#cccccc"; font.family: "Hack"; font.pixelSize: 10 }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter; text: "[+]"
+                                color: "#f0f0f0"; font.family: "Hack"; font.pixelSize: 10; font.bold: true
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "bright-up"], true) }
+                            }
+                        }
+                    }
+                }
+
+                // Window quick actions
+                Row {
+                    width: parent.width
+                    spacing: 8
+                    Rectangle {
+                        width: 142; height: 26
+                        color: "#1a1a1a"; border.color: "#4a4a4a"; border.width: 1
+                        Text { anchors.centerIn: parent; text: "RESTORE MIN (" + shellRoot.minCount + ")"; color: "#f0f0f0"; font.family: "Hack"; font.pixelSize: 9; font.bold: true }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { shellRoot.drawerOpen = false; shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-minimize", "restore"], false); } }
+                    }
+                    Rectangle {
+                        width: 142; height: 26
+                        color: "#1a1a1a"; border.color: "#4a4a4a"; border.width: 1
+                        Text { anchors.centerIn: parent; text: "SHOW DESKTOP"; color: "#f0f0f0"; font.family: "Hack"; font.pixelSize: 9; font.bold: true }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { shellRoot.drawerOpen = false; shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-show-desktop"], false); } }
+                    }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: "#333333" }
+
+                // 1-Bit Focus / Pomodoro Timer
+                Column {
+                    width: parent.width
+                    spacing: 8
+
+                    Row {
+                        width: parent.width
+                        Text {
+                            id: pomoTitle
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "POMODORO // " + (shellRoot.pomoIsBreak ? "BREAK" : "FOCUS")
+                            color: "#9e9e9e"
+                            font.family: "Hack"
+                            font.pixelSize: 10
+                            font.letterSpacing: 1.2
+                        }
+                        Item {
+                            width: Math.max(8, parent.width - pomoTitle.implicitWidth - pomoClock.implicitWidth)
+                            height: 1
+                        }
+                        Text {
+                            id: pomoClock
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: shellRoot.formatTimer(shellRoot.pomoLeft)
+                            color: "#f0f0f0"
+                            font.family: "Hack"
+                            font.pixelSize: 16
+                            font.bold: true
+                        }
+                    }
+
+                    Row {
+                        spacing: 3
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        Repeater {
+                            model: 20
+                            Rectangle {
+                                property int filled: Math.round(((shellRoot.pomoTotal - shellRoot.pomoLeft) / Math.max(1, shellRoot.pomoTotal)) * 20)
+                                width: 11
+                                height: 8
+                                color: index < filled ? "#f0f0f0" : "#1f1f1f"
+                                border.width: index < filled ? 0 : 1
+                                border.color: "#333333"
+                            }
+                        }
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: 8
+
+                        Rectangle {
+                            width: 92; height: 26
+                            color: shellRoot.pomoRunning ? "#f0f0f0" : "#1a1a1a"
+                            border.color: "#e6e6e6"; border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: shellRoot.pomoRunning ? "PAUSE" : "START"
+                                color: shellRoot.pomoRunning ? "#0d0d0d" : "#f0f0f0"
+                                font.family: "Hack"; font.pixelSize: 10; font.bold: true
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (shellRoot.pomoLeft === 0) shellRoot.pomoLeft = shellRoot.pomoTotal;
+                                    shellRoot.pomoRunning = !shellRoot.pomoRunning;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 92; height: 26
+                            color: "#1a1a1a"; border.color: "#4a4a4a"; border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: shellRoot.pomoIsBreak ? "25M WORK" : "5M BREAK"
+                                color: "#cccccc"; font.family: "Hack"; font.pixelSize: 10
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    shellRoot.pomoRunning = false;
+                                    shellRoot.pomoIsBreak = !shellRoot.pomoIsBreak;
+                                    shellRoot.pomoTotal = shellRoot.pomoIsBreak ? 300 : 1500;
+                                    shellRoot.pomoLeft = shellRoot.pomoTotal;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 92; height: 26
+                            color: "#1a1a1a"; border.color: "#4a4a4a"; border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: "RESET"
+                                color: "#cccccc"; font.family: "Hack"; font.pixelSize: 10
+                            }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    shellRoot.pomoRunning = false;
+                                    shellRoot.pomoLeft = shellRoot.pomoTotal;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 5. Minimalist 1-bit monochrome OSD popup (Overlay, bottom-center)
     PanelWindow {
         id: osdWindow
 

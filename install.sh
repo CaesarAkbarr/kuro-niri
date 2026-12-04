@@ -17,7 +17,10 @@ chmod +x ~/.local/bin/set-dither-wall \
          ~/.local/bin/niri-minimize \
          ~/.local/bin/niri-show-desktop \
          ~/.config/quickshell/gh_contrib.py \
-         ~/.config/quickshell/caps_watch.py
+         ~/.config/quickshell/caps_watch.py \
+         ~/.config/quickshell/sys_status.py \
+         ~/.config/quickshell/ctrl_status.py \
+         ~/.local/bin/niri-toggle
 
 niri validate
 echo "Installed cleanly. Ensure ~/.local/bin is in your PATH."

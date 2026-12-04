@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+osd() {
+    ~/.local/bin/niri-osd msg "$1" "$2" "${3:-none}" >/dev/null 2>&1 || true
+}
+
+case "${1:-}" in
+    drawer)
+        quickshell ipc call drawer toggle >/dev/null 2>&1 || true
+        ;;
+    wifi)
+        if [[ "$(nmcli radio wifi)" == "enabled" ]]; then
+            nmcli radio wifi off
+            osd "WIFI" "OFF"
+        else
+            nmcli radio wifi on
+            osd "WIFI" "ON"
+        fi
+        ;;
+    bt)
+        if bluetoothctl show | grep -q "Powered: yes"; then
+            bluetoothctl power off >/dev/null
+            osd "BT" "OFF"
+        else
+            bluetoothctl power on >/dev/null
+            osd "BT" "ON"
+        fi
+        ;;
+    hotspot)
+        if nmcli -t -f NAME connection show --active | grep -qx "Hotspot"; then
+            nmcli connection down Hotspot >/dev/null 2>&1 || true
+            osd "HOTSPOT" "OFF"
+        else
+            nmcli radio wifi on >/dev/null 2>&1 || true
+            if nmcli connection show Hotspot >/dev/null 2>&1; then
+                nmcli connection up Hotspot >/dev/null 2>&1 || nmcli device wifi hotspot ifname wlo1 >/dev/null 2>&1
+            else
+                nmcli device wifi hotspot ifname wlo1 >/dev/null 2>&1
+            fi
+            osd "HOTSPOT" "ON"
+        fi
+        ;;
+    profile)
+        cur=$(powerprofilesctl get 2>/dev/null || echo "balanced")
+        case "$cur" in
+            power-saver) next="balanced"; label="BALANCED" ;;
+            balanced)    next="performance"; label="PERFORMANCE" ;;
+            *)           next="power-saver"; label="POWER-SAVER" ;;
+        esac
+        powerprofilesctl set "$next"
+        osd "PROFILE" "$label"
+        ;;
+    *)
+        echo "Usage: niri-toggle <drawer|wifi|bt|hotspot|profile>" >&2
+        exit 1
+        ;;
+esac
