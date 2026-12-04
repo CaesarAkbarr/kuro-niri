@@ -6,6 +6,37 @@ import Quickshell.Io
 ShellRoot {
     id: shellRoot
 
+    // Adaptive wallpaper theme (updated live via extract_accent.py + IPC)
+    property string themeAccent: "#e6e6e6"
+    property string themeAccentDim: "#727272"
+    property string themeAccentFg: "#0d0d0d"
+    property var ghPalette: ["#141414", "#404040", "#737373", "#adadad", "#f0f0f0"]
+
+    Process {
+        id: themeProc
+        command: ["cat", Quickshell.env("HOME") + "/.config/quickshell/theme.json"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const t = JSON.parse(this.text.trim());
+                    if (t.accent) shellRoot.themeAccent = t.accent;
+                    if (t.accent_dim) shellRoot.themeAccentDim = t.accent_dim;
+                    if (t.accent_fg) shellRoot.themeAccentFg = t.accent_fg;
+                    if (t.gh_palette && t.gh_palette.length === 5) shellRoot.ghPalette = t.gh_palette;
+                } catch (e) {}
+            }
+        }
+    }
+
+    IpcHandler {
+        target: "theme"
+
+        function reload(): void {
+            themeProc.running = true;
+        }
+    }
+
     // Shared state across desktop widgets & collapsible drawer
     property string wsLabel: "1"
     property int minCount: 0
@@ -228,7 +259,7 @@ ShellRoot {
         Rectangle {
             anchors.fill: parent
             color: "#d90d0d0d"
-            border.color: "#e6e6e6"
+            border.color: shellRoot.themeAccent
             border.width: 1
             radius: 0
 
@@ -318,7 +349,7 @@ ShellRoot {
                                 width: 12
                                 height: 12
                                 radius: 0
-                                color: desktopWidget.palette[lvl]
+                                color: shellRoot.ghPalette[lvl]
                                 border.width: lvl === 0 ? 1 : 0
                                 border.color: "#262626"
                             }
@@ -354,7 +385,7 @@ ShellRoot {
         Rectangle {
             anchors.fill: parent
             color: "#d90d0d0d"
-            border.color: "#e6e6e6"
+            border.color: shellRoot.themeAccent
             border.width: 1
             radius: 0
 
@@ -407,14 +438,14 @@ ShellRoot {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 46
                     height: 24
-                    color: shellRoot.drawerOpen ? "#f0f0f0" : "#1a1a1a"
-                    border.color: "#e6e6e6"
+                    color: shellRoot.drawerOpen ? shellRoot.themeAccent : "#1a1a1a"
+                    border.color: shellRoot.themeAccent
                     border.width: 1
 
                     Text {
                         anchors.centerIn: parent
                         text: shellRoot.drawerOpen ? "[ - ]" : "[ + ]"
-                        color: shellRoot.drawerOpen ? "#0d0d0d" : "#f0f0f0"
+                        color: shellRoot.drawerOpen ? shellRoot.themeAccentFg : "#f0f0f0"
                         font.family: "Hack"
                         font.pixelSize: 10
                         font.bold: true
@@ -465,7 +496,7 @@ ShellRoot {
                 width: parent.width
                 height: 36
                 color: "#d90d0d0d"
-                border.color: "#e6e6e6"
+                border.color: shellRoot.themeAccent
                 border.width: 1
 
                 Row {
@@ -507,7 +538,7 @@ ShellRoot {
                 width: parent.width
                 height: 36
                 color: "#d90d0d0d"
-                border.color: "#e6e6e6"
+                border.color: shellRoot.themeAccent
                 border.width: 1
 
                 Row {
@@ -569,7 +600,7 @@ ShellRoot {
         Rectangle {
             anchors.fill: parent
             color: "#ec0d0d0d"
-            border.color: "#e6e6e6"
+            border.color: shellRoot.themeAccent
             border.width: 1
             radius: 0
 
@@ -629,8 +660,8 @@ ShellRoot {
                     // WIFI
                     Rectangle {
                         width: 92; height: 48
-                        color: shellRoot.wifiOn ? "#f0f0f0" : "#141414"
-                        border.color: shellRoot.wifiOn ? "#f0f0f0" : "#3a3a3a"
+                        color: shellRoot.wifiOn ? shellRoot.themeAccent : "#141414"
+                        border.color: shellRoot.wifiOn ? shellRoot.themeAccent : "#3a3a3a"
                         border.width: 1
                         Column {
                             anchors.centerIn: parent
@@ -638,14 +669,14 @@ ShellRoot {
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "WIFI"
-                                color: shellRoot.wifiOn ? "#0d0d0d" : "#9e9e9e"
+                                color: shellRoot.wifiOn ? shellRoot.themeAccentFg : "#9e9e9e"
                                 font.family: "Hack"; font.pixelSize: 10; font.bold: true
                             }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 width: 82; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
                                 text: shellRoot.wifiOn ? shellRoot.wifiSsid.toUpperCase() : "OFF"
-                                color: shellRoot.wifiOn ? "#333333" : "#666666"
+                                color: shellRoot.wifiOn ? shellRoot.themeAccentFg : "#666666"
                                 font.family: "Hack"; font.pixelSize: 9
                             }
                         }
@@ -666,8 +697,8 @@ ShellRoot {
                     // BLUETOOTH
                     Rectangle {
                         width: 92; height: 48
-                        color: shellRoot.btOn ? "#f0f0f0" : "#141414"
-                        border.color: shellRoot.btOn ? "#f0f0f0" : "#3a3a3a"
+                        color: shellRoot.btOn ? shellRoot.themeAccent : "#141414"
+                        border.color: shellRoot.btOn ? shellRoot.themeAccent : "#3a3a3a"
                         border.width: 1
                         Column {
                             anchors.centerIn: parent
@@ -675,13 +706,13 @@ ShellRoot {
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "BT"
-                                color: shellRoot.btOn ? "#0d0d0d" : "#9e9e9e"
+                                color: shellRoot.btOn ? shellRoot.themeAccentFg : "#9e9e9e"
                                 font.family: "Hack"; font.pixelSize: 10; font.bold: true
                             }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: shellRoot.btOn ? "ON" : "OFF"
-                                color: shellRoot.btOn ? "#333333" : "#666666"
+                                color: shellRoot.btOn ? shellRoot.themeAccentFg : "#666666"
                                 font.family: "Hack"; font.pixelSize: 9
                             }
                         }
@@ -702,8 +733,8 @@ ShellRoot {
                     // HOTSPOT
                     Rectangle {
                         width: 92; height: 48
-                        color: shellRoot.hotspotOn ? "#f0f0f0" : "#141414"
-                        border.color: shellRoot.hotspotOn ? "#f0f0f0" : "#3a3a3a"
+                        color: shellRoot.hotspotOn ? shellRoot.themeAccent : "#141414"
+                        border.color: shellRoot.hotspotOn ? shellRoot.themeAccent : "#3a3a3a"
                         border.width: 1
                         Column {
                             anchors.centerIn: parent
@@ -711,13 +742,13 @@ ShellRoot {
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "HOTSPOT"
-                                color: shellRoot.hotspotOn ? "#0d0d0d" : "#9e9e9e"
+                                color: shellRoot.hotspotOn ? shellRoot.themeAccentFg : "#9e9e9e"
                                 font.family: "Hack"; font.pixelSize: 10; font.bold: true
                             }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: shellRoot.hotspotOn ? "ON" : "OFF"
-                                color: shellRoot.hotspotOn ? "#333333" : "#666666"
+                                color: shellRoot.hotspotOn ? shellRoot.themeAccentFg : "#666666"
                                 font.family: "Hack"; font.pixelSize: 9
                             }
                         }
@@ -738,8 +769,8 @@ ShellRoot {
                     // AUDIO MUTE
                     Rectangle {
                         width: 92; height: 48
-                        color: !shellRoot.volMuted ? "#f0f0f0" : "#141414"
-                        border.color: !shellRoot.volMuted ? "#f0f0f0" : "#3a3a3a"
+                        color: !shellRoot.volMuted ? shellRoot.themeAccent : "#141414"
+                        border.color: !shellRoot.volMuted ? shellRoot.themeAccent : "#3a3a3a"
                         border.width: 1
                         Column {
                             anchors.centerIn: parent
@@ -747,13 +778,13 @@ ShellRoot {
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "AUDIO"
-                                color: !shellRoot.volMuted ? "#0d0d0d" : "#9e9e9e"
+                                color: !shellRoot.volMuted ? shellRoot.themeAccentFg : "#9e9e9e"
                                 font.family: "Hack"; font.pixelSize: 10; font.bold: true
                             }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: shellRoot.volMuted ? "MUTED" : shellRoot.volPct + "%"
-                                color: !shellRoot.volMuted ? "#333333" : "#666666"
+                                color: !shellRoot.volMuted ? shellRoot.themeAccentFg : "#666666"
                                 font.family: "Hack"; font.pixelSize: 9
                             }
                         }
@@ -774,8 +805,8 @@ ShellRoot {
                     // MIC MUTE
                     Rectangle {
                         width: 92; height: 48
-                        color: !shellRoot.micMuted ? "#f0f0f0" : "#141414"
-                        border.color: !shellRoot.micMuted ? "#f0f0f0" : "#3a3a3a"
+                        color: !shellRoot.micMuted ? shellRoot.themeAccent : "#141414"
+                        border.color: !shellRoot.micMuted ? shellRoot.themeAccent : "#3a3a3a"
                         border.width: 1
                         Column {
                             anchors.centerIn: parent
@@ -783,13 +814,13 @@ ShellRoot {
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "MIC"
-                                color: !shellRoot.micMuted ? "#0d0d0d" : "#9e9e9e"
+                                color: !shellRoot.micMuted ? shellRoot.themeAccentFg : "#9e9e9e"
                                 font.family: "Hack"; font.pixelSize: 10; font.bold: true
                             }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: shellRoot.micMuted ? "MUTED" : "LIVE"
-                                color: !shellRoot.micMuted ? "#333333" : "#666666"
+                                color: !shellRoot.micMuted ? shellRoot.themeAccentFg : "#666666"
                                 font.family: "Hack"; font.pixelSize: 9
                             }
                         }
@@ -954,7 +985,7 @@ ShellRoot {
                                 property int filled: Math.round(((shellRoot.pomoTotal - shellRoot.pomoLeft) / Math.max(1, shellRoot.pomoTotal)) * 20)
                                 width: 11
                                 height: 8
-                                color: index < filled ? "#f0f0f0" : "#1f1f1f"
+                                color: index < filled ? shellRoot.themeAccent : "#1f1f1f"
                                 border.width: index < filled ? 0 : 1
                                 border.color: "#333333"
                             }
@@ -967,12 +998,12 @@ ShellRoot {
 
                         Rectangle {
                             width: 92; height: 26
-                            color: shellRoot.pomoRunning ? "#f0f0f0" : "#1a1a1a"
-                            border.color: "#e6e6e6"; border.width: 1
+                            color: shellRoot.pomoRunning ? shellRoot.themeAccent : "#1a1a1a"
+                            border.color: shellRoot.themeAccent; border.width: 1
                             Text {
                                 anchors.centerIn: parent
                                 text: shellRoot.pomoRunning ? "PAUSE" : "START"
-                                color: shellRoot.pomoRunning ? "#0d0d0d" : "#f0f0f0"
+                                color: shellRoot.pomoRunning ? shellRoot.themeAccentFg : "#f0f0f0"
                                 font.family: "Hack"; font.pixelSize: 10; font.bold: true
                             }
                             MouseArea {
@@ -1091,7 +1122,7 @@ ShellRoot {
         Rectangle {
             anchors.fill: parent
             color: "#e60d0d0d"
-            border.color: "#e6e6e6"
+            border.color: shellRoot.themeAccent
             border.width: 1
             radius: 0
 
@@ -1138,7 +1169,7 @@ ShellRoot {
                             width: 10
                             height: 10
                             radius: 0
-                            color: index < filledCount ? "#f0f0f0" : "#1f1f1f"
+                            color: index < filledCount ? shellRoot.themeAccent : "#1f1f1f"
                             border.width: index < filledCount ? 0 : 1
                             border.color: "#333333"
                         }

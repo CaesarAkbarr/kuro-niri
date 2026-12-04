@@ -4,7 +4,7 @@ set -euo pipefail
 WALL_DIR="$HOME/Pictures/wallpapers"
 mkdir -p "$WALL_DIR"
 
-mapfile -t FILES < <(find "$WALL_DIR" -maxdepth 2 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) ! -name 'dither.png' | sort)
+mapfile -t FILES < <(find "$WALL_DIR" -maxdepth 2 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) ! -name 'current.png' | sort)
 
 if [[ ${#FILES[@]} -eq 0 ]]; then
     ~/.local/bin/niri-osd msg "WALLPAPER" "ADD IMGS TO ~/Pictures/wallpapers" none >/dev/null 2>&1 || true
@@ -14,7 +14,7 @@ fi
 CHOICE=$(printf '%s\n' "${FILES[@]#$WALL_DIR/}" | fuzzel --dmenu -p "wall> ")
 [[ -n "$CHOICE" ]] || exit 0
 
-MODE=$(printf 'bayer\nfloyd\n' | fuzzel --dmenu -p "dither> ")
+MODE=$(printf 'original\ncolor-dither\nbayer\nfloyd\n' | fuzzel --dmenu -p "style> ")
 [[ -n "$MODE" ]] || exit 0
 
 ~/.local/bin/set-dither-wall "$WALL_DIR/$CHOICE" "$MODE"

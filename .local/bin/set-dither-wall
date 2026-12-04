@@ -2,15 +2,15 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: set-dither-wall <image-path> [bayer|floyd]" >&2
+    echo "Usage: set-dither-wall <image-path> [original|color-dither|bayer|floyd]" >&2
     exit 1
 }
 
 [[ $# -lt 1 || $# -gt 2 ]] && usage
 
 SRC="$1"
-MODE="${2:-bayer}"
-OUT="$HOME/Pictures/wallpapers/dither.png"
+MODE="${2:-original}"
+OUT="$HOME/Pictures/wallpapers/current.png"
 TMP="${OUT}.tmp.png"
 
 if [[ ! -f "$SRC" ]]; then
@@ -21,6 +21,25 @@ fi
 mkdir -p "$(dirname "$OUT")"
 
 case "$MODE" in
+    original)
+        magick "$SRC" \
+            -auto-orient \
+            -resize 1920x1080^ \
+            -gravity center \
+            -extent 1920x1080 \
+            -strip \
+            PNG:"$TMP"
+        ;;
+    color-dither)
+        magick "$SRC" \
+            -auto-orient \
+            -resize 1920x1080^ \
+            -gravity center \
+            -extent 1920x1080 \
+            -ordered-dither o4x4,4 \
+            -strip \
+            PNG:"$TMP"
+        ;;
     bayer)
         magick "$SRC" \
             -auto-orient \
@@ -47,16 +66,19 @@ case "$MODE" in
             PNG:"$TMP"
         ;;
     *)
-        echo "Error: invalid mode '$MODE' (use 'bayer' or 'floyd')" >&2
+        echo "Error: invalid mode '$MODE' (use original, color-dither, bayer, or floyd)" >&2
         exit 1
         ;;
 esac
 
 mv -f "$TMP" "$OUT"
 
+# Extract adaptive accent color and live-update niri + quickshell
+ACCENT=$(python3 "$HOME/.config/quickshell/extract_accent.py" "$OUT" 2>/dev/null || echo "#e6e6e6")
+
 pkill -x swaybg 2>/dev/null || true
 sleep 0.1
 setsid -f swaybg -m fill -i "$OUT" </dev/null >/dev/null 2>&1
 
-~/.local/bin/niri-osd msg "WALLPAPER" "${MODE^^}" none >/dev/null 2>&1 || true
-echo "Applied ($MODE) -> $OUT"
+~/.local/bin/niri-osd msg "WALLPAPER" "${MODE^^} // ${ACCENT^^}" none >/dev/null 2>&1 || true
+echo "Applied ($MODE, accent $ACCENT) -> $OUT"

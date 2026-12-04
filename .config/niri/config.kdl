@@ -1,5 +1,15 @@
 // Niri configuration — 1-bit monochrome dithered aesthetic
 
+cursor {
+    xcursor-theme "Breeze_Light"
+    xcursor-size 24
+}
+
+environment {
+    XCURSOR_THEME "Breeze_Light"
+    XCURSOR_SIZE "24"
+}
+
 input {
     keyboard {
         xkb {
@@ -56,7 +66,7 @@ hotkey-overlay {
     skip-at-startup
 }
 
-spawn-at-startup "swaybg" "-m" "fill" "-i" "/home/caesar/Pictures/wallpapers/dither.png"
+spawn-at-startup "swaybg" "-m" "fill" "-i" "/home/caesar/Pictures/wallpapers/current.png"
 spawn-at-startup "quickshell"
 
 // Workspaces (keep "minimized" last so workspace 1 stays primary)
