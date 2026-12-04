@@ -631,9 +631,19 @@ ShellRoot {
         }
 
         implicitWidth: 320
-        implicitHeight: 458
+        implicitHeight: 506
         color: "transparent"
         visible: shellRoot.drawerOpen
+
+        property string powerConfirm: ""
+        onVisibleChanged: if (!visible) powerConfirm = ""
+
+        Timer {
+            id: powerConfirmTimer
+            interval: 4000
+            repeat: false
+            onTriggered: controlDrawer.powerConfirm = ""
+        }
 
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "quickshell-drawer"
@@ -1138,6 +1148,95 @@ ShellRoot {
                                 onClicked: {
                                     shellRoot.pomoRunning = false;
                                     shellRoot.pomoLeft = shellRoot.pomoTotal;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: "#333333" }
+
+                // Power actions (2-click confirm to prevent accidental clicks)
+                Row {
+                    width: parent.width
+                    spacing: 8
+
+                    Rectangle {
+                        property bool armed: controlDrawer.powerConfirm === "suspend"
+                        width: 92; height: 26
+                        color: armed ? shellRoot.themeAccent : "#141414"
+                        border.color: armed ? shellRoot.themeAccent : "#4a4a4a"
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: parent.armed ? "CONFIRM?" : "SLEEP"
+                            color: parent.armed ? shellRoot.themeAccentFg : "#cccccc"
+                            font.family: "Hack"; font.pixelSize: 10; font.bold: parent.armed
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (controlDrawer.powerConfirm === "suspend") {
+                                    controlDrawer.powerConfirm = "";
+                                    shellRoot.drawerOpen = false;
+                                    shellRoot.runCmd(["systemctl", "suspend"], false);
+                                } else {
+                                    controlDrawer.powerConfirm = "suspend";
+                                    powerConfirmTimer.restart();
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        property bool armed: controlDrawer.powerConfirm === "reboot"
+                        width: 92; height: 26
+                        color: armed ? shellRoot.themeAccent : "#141414"
+                        border.color: armed ? shellRoot.themeAccent : "#4a4a4a"
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: parent.armed ? "CONFIRM?" : "RESTART"
+                            color: parent.armed ? shellRoot.themeAccentFg : "#cccccc"
+                            font.family: "Hack"; font.pixelSize: 10; font.bold: parent.armed
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (controlDrawer.powerConfirm === "reboot") {
+                                    controlDrawer.powerConfirm = "";
+                                    shellRoot.drawerOpen = false;
+                                    shellRoot.runCmd(["systemctl", "reboot"], false);
+                                } else {
+                                    controlDrawer.powerConfirm = "reboot";
+                                    powerConfirmTimer.restart();
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        property bool armed: controlDrawer.powerConfirm === "poweroff"
+                        width: 92; height: 26
+                        color: armed ? shellRoot.themeAccent : "#141414"
+                        border.color: armed ? shellRoot.themeAccent : "#4a4a4a"
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: parent.armed ? "CONFIRM?" : "SHUTDOWN"
+                            color: parent.armed ? shellRoot.themeAccentFg : "#cccccc"
+                            font.family: "Hack"; font.pixelSize: 10; font.bold: parent.armed
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (controlDrawer.powerConfirm === "poweroff") {
+                                    controlDrawer.powerConfirm = "";
+                                    shellRoot.drawerOpen = false;
+                                    shellRoot.runCmd(["systemctl", "poweroff"], false);
+                                } else {
+                                    controlDrawer.powerConfirm = "poweroff";
+                                    powerConfirmTimer.restart();
                                 }
                             }
                         }
