@@ -5,13 +5,26 @@ import subprocess
 import sys
 
 
+import glob
+
+
+def niri_env():
+    env = os.environ.copy()
+    sock = env.get("NIRI_SOCKET", "")
+    if not sock or not os.path.exists(sock):
+        socks = sorted(glob.glob(f"/run/user/{os.getuid()}/niri.*.sock"), key=os.path.getmtime, reverse=True)
+        if socks:
+            env["NIRI_SOCKET"] = socks[0]
+    return env
+
+
 def niri_json(*args):
-    out = subprocess.check_output(["niri", "msg", "--json", *args], text=True)
+    out = subprocess.check_output(["niri", "msg", "--json", *args], text=True, env=niri_env())
     return json.loads(out)
 
 
 def niri_action(*args):
-    subprocess.run(["niri", "msg", "action", *args], check=False)
+    subprocess.run(["niri", "msg", "action", *args], env=niri_env(), check=False)
 
 
 def osd(label: str, val: str):
