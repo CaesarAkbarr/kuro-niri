@@ -20,7 +20,8 @@ chmod +x ~/.local/bin/set-dither-wall \
          ~/.config/quickshell/caps_watch.py \
          ~/.config/quickshell/sys_status.py \
          ~/.config/quickshell/ctrl_status.py \
-         ~/.local/bin/niri-toggle
+         ~/.local/bin/niri-toggle \
+         ~/.local/bin/niri-wall-picker
 
 niri validate
 echo "Installed cleanly. Ensure ~/.local/bin is in your PATH."

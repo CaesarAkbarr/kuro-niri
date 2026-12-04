@@ -651,7 +651,15 @@ ShellRoot {
                         }
                         MouseArea {
                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-toggle", "wifi"], true)
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    shellRoot.drawerOpen = false;
+                                    shellRoot.runCmd(["nm-connection-editor"], false);
+                                } else {
+                                    shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-toggle", "wifi"], true);
+                                }
+                            }
                         }
                     }
 
@@ -679,7 +687,15 @@ ShellRoot {
                         }
                         MouseArea {
                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-toggle", "bt"], true)
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    shellRoot.drawerOpen = false;
+                                    shellRoot.runCmd(["blueman-manager"], false);
+                                } else {
+                                    shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-toggle", "bt"], true);
+                                }
+                            }
                         }
                     }
 
@@ -707,7 +723,15 @@ ShellRoot {
                         }
                         MouseArea {
                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-toggle", "hotspot"], true)
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    shellRoot.drawerOpen = false;
+                                    shellRoot.runCmd(["nm-connection-editor"], false);
+                                } else {
+                                    shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-toggle", "hotspot"], true);
+                                }
+                            }
                         }
                     }
 
@@ -735,7 +759,15 @@ ShellRoot {
                         }
                         MouseArea {
                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "vol-mute"], true)
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    shellRoot.drawerOpen = false;
+                                    shellRoot.runCmd(["pavucontrol"], false);
+                                } else {
+                                    shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "vol-mute"], true);
+                                }
+                            }
                         }
                     }
 
@@ -763,7 +795,15 @@ ShellRoot {
                         }
                         MouseArea {
                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                            onClicked: shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "mic-mute"], true)
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    shellRoot.drawerOpen = false;
+                                    shellRoot.runCmd(["pavucontrol"], false);
+                                } else {
+                                    shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-osd", "mic-mute"], true);
+                                }
+                            }
                         }
                     }
 
@@ -848,21 +888,27 @@ ShellRoot {
                     }
                 }
 
-                // Window quick actions
+                // Window & wallpaper quick actions
                 Row {
                     width: parent.width
                     spacing: 8
                     Rectangle {
-                        width: 142; height: 26
+                        width: 92; height: 26
                         color: "#1a1a1a"; border.color: "#4a4a4a"; border.width: 1
-                        Text { anchors.centerIn: parent; text: "RESTORE MIN (" + shellRoot.minCount + ")"; color: "#f0f0f0"; font.family: "Hack"; font.pixelSize: 9; font.bold: true }
+                        Text { anchors.centerIn: parent; text: "MIN (" + shellRoot.minCount + ")"; color: "#f0f0f0"; font.family: "Hack"; font.pixelSize: 9; font.bold: true }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { shellRoot.drawerOpen = false; shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-minimize", "restore"], false); } }
                     }
                     Rectangle {
-                        width: 142; height: 26
+                        width: 92; height: 26
                         color: "#1a1a1a"; border.color: "#4a4a4a"; border.width: 1
-                        Text { anchors.centerIn: parent; text: "SHOW DESKTOP"; color: "#f0f0f0"; font.family: "Hack"; font.pixelSize: 9; font.bold: true }
+                        Text { anchors.centerIn: parent; text: "DESKTOP"; color: "#f0f0f0"; font.family: "Hack"; font.pixelSize: 9; font.bold: true }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { shellRoot.drawerOpen = false; shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-show-desktop"], false); } }
+                    }
+                    Rectangle {
+                        width: 92; height: 26
+                        color: "#1a1a1a"; border.color: "#4a4a4a"; border.width: 1
+                        Text { anchors.centerIn: parent; text: "WALLPAPER"; color: "#f0f0f0"; font.family: "Hack"; font.pixelSize: 9; font.bold: true }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { shellRoot.drawerOpen = false; shellRoot.runCmd([Quickshell.env("HOME") + "/.local/bin/niri-wall-picker"], false); } }
                     }
                 }
 
