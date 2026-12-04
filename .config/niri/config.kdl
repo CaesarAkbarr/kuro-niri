@@ -8,6 +8,8 @@ cursor {
 environment {
     XCURSOR_THEME "Breeze_Light"
     XCURSOR_SIZE "24"
+    GTK_THEME "Breeze-Dark"
+    QT_QPA_PLATFORMTHEME "kde"
 }
 
 input {
@@ -48,7 +50,7 @@ layout {
 
     border {
         width 1
-        active-color "#e6e6e6"
+        active-color "#d24b74"
         inactive-color "#2a2a2a"
         urgent-color "#ffffff"
     }
