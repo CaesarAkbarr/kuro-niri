@@ -1181,6 +1181,28 @@ ShellRoot {
         }
 
         Process {
+            id: minWatchProc
+            command: ["python3", Quickshell.env("HOME") + "/.config/quickshell/min_watch.py"]
+            running: true
+            stdout: SplitParser {
+                onRead: data => {
+                    const line = data.trim();
+                    if (line.startsWith("RESTORED\t")) {
+                        const val = line.split("\t")[1] || "WINDOW";
+                        osdWindow.osdLabel = "RESTORED";
+                        osdWindow.osdValue = val;
+                        osdWindow.osdPercent = -1;
+                        osdWindow.osdVisible = true;
+                        osdHideTimer.restart();
+                        sysProc.running = true;
+                    } else if (line === "REFRESH") {
+                        sysProc.running = true;
+                    }
+                }
+            }
+        }
+
+        Process {
             id: capsWatchProc
             command: ["python3", Quickshell.env("HOME") + "/.config/quickshell/caps_watch.py"]
             running: true
