@@ -40,9 +40,9 @@ ShellRoot {
     // Shared state across desktop widgets & collapsible drawer
     property string wsLabel: "1"
     property int minCount: 0
-    property var allStripKeys: ["BAT", "CPU", "MEM", "TEMP", "DISK", "NET", "VOL", "BRT", "PWR"]
+    property var allStripKeys: ["BAT", "CPU", "GPU", "MEM", "TEMP", "DISK", "NET", "VOL", "BRT", "PWR"]
     property var stripPins: ["BAT", "CPU", "MEM"]
-    property var sysMetrics: ({"BAT": "0%", "CPU": "0%", "MEM": "0.0G", "TEMP": "--C", "DISK": "0%", "NET": "OFF", "VOL": "0%", "BRT": "0%", "PWR": "BAL"})
+    property var sysMetrics: ({"BAT": "0%", "CPU": "0%", "GPU": "IGPU 0%", "MEM": "0.0G", "TEMP": "--C", "DISK": "0%", "NET": "OFF", "VOL": "0%", "BRT": "0%", "PWR": "BAL"})
     property bool mediaActive: false
     property string mediaStatus: ""
     property string mediaText: ""

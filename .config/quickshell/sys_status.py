@@ -76,6 +76,36 @@ def get_cpu():
         return "0%"
 
 
+def get_gpu():
+    nv_status = None
+    amd_busy = None
+    for dev in sorted(glob.glob("/sys/class/drm/card[0-9]/device")):
+        try:
+            vendor = open(f"{dev}/vendor").read().strip().lower()
+        except Exception:
+            continue
+        if vendor == "0x10de":
+            try:
+                nv_status = open(f"{dev}/power/runtime_status").read().strip()
+            except Exception:
+                nv_status = "active"
+        elif vendor == "0x1002":
+            try:
+                amd_busy = int(open(f"{dev}/gpu_busy_percent").read().strip())
+            except Exception:
+                pass
+    if nv_status == "active":
+        out = run(["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"])
+        if out:
+            parts = [p.strip() for p in out.splitlines()[0].split(",")]
+            if len(parts) >= 2:
+                return f"NV {parts[0]}% {parts[1]}C"
+            return f"NV {parts[0]}%"
+    if amd_busy is not None:
+        return f"IGPU {amd_busy}%"
+    return "SLEEP" if nv_status == "suspended" else "N/A"
+
+
 def get_mem():
     try:
         info = {}
@@ -170,6 +200,7 @@ def main():
     metrics = {
         "BAT": get_battery(),
         "CPU": get_cpu(),
+        "GPU": get_gpu(),
         "MEM": get_mem(),
         "TEMP": get_temp(),
         "DISK": get_disk(),
